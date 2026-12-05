@@ -6,7 +6,7 @@ var VIEWS=[['chat','小嘰'],['tasks','日程'],['calendar','日曆'],['timer','
 var DIMS=['行動力','專注力','創意','情緒穩定','學業執行','健康作息'];
 
 var DEFAULTS={
-  settings:{apiKey:'',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat',proxy:'',demo:true,baseUrl:'',anonKey:'',token:'',uid:null,email:'',lastSync:0,tts:true,voiceLang:'zh-CN',clockOffset:0,clockSyncedAt:0,onboarded:false,nudge:true,nightMode:true,lastNudge:null,localRev:0,lastSyncRev:0,vision:true,voiceName:'',azureVoice:'',rate:1.2},
+  settings:{apiKey:'',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat',proxy:'',demo:true,baseUrl:'',anonKey:'',token:'',uid:null,email:'',lastSync:0,tts:true,voiceLang:'auto',voiceAlways:true,clockOffset:0,clockSyncedAt:0,onboarded:false,nudge:true,nightMode:true,lastNudge:null,localRev:0,lastSyncRev:0,vision:true,voiceName:'',azureVoice:'',rate:1.2},
   persona:{bite:4,nag:6},
   dims:{'行動力':55,'專注力':48,'創意':70,'情緒穩定':60,'學業執行':45,'健康作息':40},
   facts:[],chat:[],tasks:[],ideas:[],saved:[],timers:[],segs:[],plog:[],conflicts:[],diary:[],
@@ -2436,7 +2436,16 @@ function buildWeeklySummary(){
 }
 
 /* ---------- 語音 ---------- */
-var voice={rec:null,listening:false};
+var voice={rec:null,listening:false,buffer:'',timer:null,langIdx:0,manualStop:false};
+var LANG_CHAIN=['zh-CN','zh-HK','en-US'];
+function voiceChain(){
+  var v=S.settings.voiceLang||'auto';
+  return (v==='auto') ? LANG_CHAIN.slice() : [v];
+}
+function currentVoiceLang(){
+  var c=voiceChain();
+  return c[Math.min(voice.langIdx,c.length-1)];
+}
 
 function ttsSupported(){ return !!(typeof window!=='undefined' && window.speechSynthesis); }
 function sttSupported(){
@@ -2549,7 +2558,8 @@ function speak(text){
   try{
     window.speechSynthesis.cancel();
     var u=new SpeechSynthesisUtterance(String(text||'').slice(0,300));
-    u.lang=S.settings.voiceLang||'zh-CN';
+    var vl=S.settings.voiceLang||'zh-CN';
+    u.lang=(vl==='auto')?'zh-CN':vl;
     var v=pickVoice(u.lang);
     if(v) u.voice=v;
     u.rate=Math.max(0.5, Math.min(2, S.settings.rate||1));
@@ -2563,7 +2573,26 @@ function updateMic(){
   if(b.classList && b.classList.toggle) b.classList.toggle('on',!!voice.listening);
   b.style.color='';
 }
+function clearVoiceTimer(){
+  if(voice.timer){ clearTimeout(voice.timer); voice.timer=null; }
+}
+function armAutoSend(){
+  clearVoiceTimer();
+  voice.timer=setTimeout(function(){
+    voice.timer=null;
+    var inp=document.getElementById('input');
+    var v=voice.buffer || (inp?String(inp.value||''):'');
+    v=String(v||'').trim();
+    if(!v) return;
+    if(inp) inp.value=v;
+    send();
+    voice.buffer='';
+    if(inp) inp.value='';
+  }, 2400);
+}
 function stopListening(){
+  voice.manualStop=true;
+  clearVoiceTimer();
   if(voice.rec){ try{ voice.rec.stop(); }catch(e){} }
   voice.listening=false;
   updateMic();
@@ -2571,7 +2600,10 @@ function stopListening(){
 function startListening(){
   if(!voice.rec) return false;
   try{
-    voice.rec.lang=S.settings.voiceLang||'zh-CN';
+    voice.manualStop=false;
+    voice.buffer='';
+    voice.rec.lang=currentVoiceLang();
+    voice.rec.continuous=true;
     voice.rec.start();
     voice.listening=true;
     updateMic();
@@ -2591,22 +2623,39 @@ function initVoice(){
   voice.rec.interimResults=true;
   voice.rec.continuous=false;
   voice.rec.lang=S.settings.voiceLang||'zh-CN';
+  voice.rec.continuous=true;
   voice.rec.onresult=function(ev){
-    var txt='', finalText='';
+    var interim='', finals='';
     for(var i=ev.resultIndex;i<ev.results.length;i++){
-      txt+=ev.results[i][0].transcript;
-      if(ev.results[i].isFinal) finalText+=ev.results[i][0].transcript;
+      var r=ev.results[i];
+      if(r.isFinal) finals+=r[0].transcript; else interim+=r[0].transcript;
+    }
+    if(finals){
+      voice.buffer=(voice.buffer+finals).replace(/^\s+/,'');
     }
     var inp=document.getElementById('input');
-    if(inp) inp.value=txt;
-    if(finalText){
-      voice.listening=false;
-      updateMic();
-      send();
-    }
+    if(inp) inp.value=(voice.buffer+interim);
+    armAutoSend();
   };
-  voice.rec.onend=function(){ voice.listening=false; updateMic(); };
-  voice.rec.onerror=function(){ voice.listening=false; updateMic(); };
+  voice.rec.onend=function(){
+    if(S.settings.voiceAlways!==false && !voice.manualStop && voice.listening){
+      setTimeout(function(){
+        if(voice.manualStop || !voice.listening) return;
+        try{ voice.rec.lang=currentVoiceLang(); voice.rec.start(); }catch(e){}
+      },400);
+      return;
+    }
+    voice.listening=false;
+    updateMic();
+  };
+  voice.rec.onerror=function(ev){
+    // 連續兩次冇聲 → 換下一種語言（普通話 → 粵語 → 英文）
+    if(ev && (ev.error==='no-speech' || ev.error==='language-not-supported')){
+      var c=voiceChain();
+      if(c.length>1) voice.langIdx=(voice.langIdx+1)%c.length;
+    }
+    if(S.settings.voiceAlways===false){ voice.listening=false; updateMic(); }
+  };
   if(btn){
     btn.onclick=function(){ if(voice.listening) stopListening(); else startListening(); };
   }
@@ -2617,11 +2666,21 @@ function bindVoice(){
   if(!ttsSupported() && st) st.textContent='這個瀏覽器不支援語音朗讀。';
   var sel=document.getElementById('voiceLang');
   if(sel){
-    sel.value=S.settings.voiceLang||'zh-CN';
+    sel.value=S.settings.voiceLang||'auto';
     sel.onchange=function(){
       S.settings.voiceLang=sel.value;
+      voice.langIdx=0;
       save();
-      if(voice.rec) voice.rec.lang=sel.value;
+      if(voice.rec) voice.rec.lang=currentVoiceLang();
+    };
+  }
+  var va=document.getElementById('voiceAlways');
+  if(va){
+    va.checked=S.settings.voiceAlways!==false;
+    va.onchange=function(){
+      S.settings.voiceAlways=!!va.checked;
+      save();
+      if(!va.checked) stopListening();
     };
   }
   var chk=document.getElementById('ttsOn');

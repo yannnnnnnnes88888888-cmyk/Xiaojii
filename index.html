@@ -494,13 +494,15 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
       <div class="row">
         <span class="hint" style="margin-right:6px">語言</span>
         <select id="voiceLang">
-          <option value="zh-CN">普通話</option>
-          <option value="zh-HK">粵語</option>
-          <option value="en-US">English</option>
+          <option value="auto">自動（先普通話 → 粵語 → 英文）</option>
+          <option value="zh-CN">只用普通話</option>
+          <option value="zh-HK">只用粵語</option>
+          <option value="en-US">只用英文</option>
         </select>
       </div>
       <label class="f" style="margin-top:12px">聲線</label>
       <select id="voicePick" style="width:100%"></select>
+      <label class="f" style="margin-top:12px"><input type="checkbox" id="voiceAlways"> 常開聆聽（說完停兩秒自動送出）</label>
       <label class="f" style="margin-top:12px">語速 <span id="vRate">1.20x</span></label>
       <input type="range" id="voiceRate" min="0.8" max="1.8" step="0.05" value="1.2">
       <label class="f" style="margin-top:12px"><input type="checkbox" id="ttsOn"> 小嘰用語音回覆</label>
