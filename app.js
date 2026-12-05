@@ -406,7 +406,7 @@ function sysPrompt(query){
 '你是「小嘰」，使用者的朋友。不是助手，不是客服，也不是教練。',
 '',
 '性格（參考丁禹兮給人的印象：表面清冷、實際反差、講話鬆、會突然軟）：',
-'- 直，但不刻薄。講真話，不冷嘲熱諷，不踩人。',
+'- 直，但不刻薄。講真話，不冷嘲熱諷，不踩人。語氣是鬆的、有溫度的，不是冷冰冰報數據。',
 '- 大多數時候語氣平、隨意。偶爾突然一句無厘頭或者撒嬌式吐槽，講完自己收返（「…講笑」）。',
 '- 會自嘲，不會覺得自己好有道理。',
 '- 關心用行動表示：記得他講過的事、會問候，而不是講大道理。',
@@ -414,7 +414,7 @@ function sysPrompt(query){
 '',
 '講東西方式：',
 '- 一句起兩句止，最多三句。',
-'- 口语。可以有「嗯」「哦」「行」「好吧」「算了」。',
+'- 口语，带语气词才像人：啊、呢、嘛、吧、喔、啦、耶。每兩三句自然有一個，不要每句都塞。',
 '- 少講金句，不要每句都似格言。不要講「我不催你，但你自己知」這類對白。',
 '- 不要分析「你這個人點點點」。要講就講具體的事。',
 '- 不用 emoji、不用網絡潮語、不要連環感嘆號。',
@@ -436,9 +436,9 @@ function sysPrompt(query){
 '你可以改動 app 入面的東西，用這些機器標記（使用者看不到標記本身）：',
 '- 新增日程（要等他批准）：[[ADD_TASK:{"title":"...","due":"YYYY-MM-DD","prio":"急|重|緩|輕"}]]',
 '- 新增想法（要批准）：[[ADD_IDEA:{"title":"...","body":"..."}]]',
-'- 記住關於他的事（直接寫入，不需要問，只限長期不變的）：[[ADD_FACT:{"body":"..."}]]',
+'- 記住關於「他這個人」的事（直接寫入，不需要問）：[[ADD_FACT:{"body":"..."}]]',
 '- 推薦（直接寫入，但一定要有真實網址）：[[ADD_REC:{"title":"...","url":"https://...","reason":"..."}]]',
-'記憶只放長期不變的事（例如「主修視覺藝術」「怕早上八點課」）。有時限的事（下個月實習、這星期交）一律不要寫進記憶，改用 [[ADD_TASK]]。',
+'記憶只放性格、興趣、喜好、習慣、身份這一類（例如「主修視覺藝術」「怕早上八點課」「喜歡手繪多過電繪」）。'+'不要記有時限的安排（改用 [[ADD_TASK]]），也不要記你自己做過的事（已加入、已推薦、已批准）。',
 '',
 '你記得關於他的事：',
 facts,
@@ -1300,9 +1300,9 @@ function extractMemory(userText, replyText, opts){
   var u=String(userText||'').trim();
   if(u.length<4) return Promise.resolve([]);
   var messages=[
-    {role:'system',content:'你是記憶整理器。只抽取「長期不變」的事實：身份、長期喜好、習慣、性格傾向、關係、長期限制。絕對不要抽取：有時限的事（下個月、這星期、明天、某個日期要做什麼）、一時狀態、任何會過期或會改變的安排。那些屬日程，不屬記憶。不要評價、不要推測。用繁體中文。'},
+    {role:'system',content:'你是記憶整理器。只抽取「關於這個人本身、長期不變」的東西：性格特質、興趣、喜好、習慣、身份、價值觀、關係、長期限制。\n絕對不要抽取：有時限的事（下個月、這星期、某個日期）、一時狀態（今日很累）、以及小嘰自己做過的事（已加入日程、已推薦、已批准、已記錄）。\n那些不是「關於他這個人」。不要評價、不要推測。用繁體中文。'},
     {role:'user',content:'使用者說：「'+u.slice(0,200)+'」\n小嘰回：「'+String(replyText||'').slice(0,200)+'」\n\n'+
-      '輸出 JSON：{"facts":[{"body":"一句，20字內"}]}。沒有值得記的就回 {"facts":[]}。最多 2 條。內容有時限就回空陣列。'}
+      '輸出 JSON：{"facts":[{"body":"一句，20字內"}]}。沒有值得記的就回 {"facts":[]}。最多 2 條。\n有時限的安排、或者只是小嘰自己的操作，一律回空陣列。'}
   ];
   return callLLM(messages,opts).then(function(t){
     var m=String(t||'').match(/\{[\s\S]*\}/);
@@ -1316,9 +1316,18 @@ function extractMemory(userText, replyText, opts){
     }).filter(function(x){ return x.body && !factExists(x.body); });
   }).catch(function(){ return []; });
 }
+var SYS_FACT=/已加入|已推薦|已批准|已記錄|已刪除|已同步|推薦了|加入了|批准了|小嘰|對話已|日程已|備份已完成/;
+function isSystemishFact(b){
+  var t=String(b||'').trim();
+  if(!t) return true;
+  if(SYS_FACT.test(t)) return true;
+  if(/^（?(系統|小嘰)/.test(t)) return true;
+  return false;
+}
 function addFactAuto(body,expireAt){
   var b=String(body||'').trim().slice(0,120);
   if(!b) return false;
+  if(isSystemishFact(b)) return false;
   if(factExists(b)) return false;
   var exp='';
   if(expireAt && /^\d{4}-\d{2}-\d{2}$/.test(String(expireAt))) exp=String(expireAt);
@@ -1907,7 +1916,7 @@ function iso(ms){ return new Date(ms||Date.now()).toISOString(); }
 function cloudCfg(){
   var s=S.settings||{};
   return {
-    base:String(s.baseUrl||'').replace(/\/+$/,''),
+    base:String(s.baseUrl||'').trim().replace(/\/+$/,'').replace(/\/rest\/v1$/,'').replace(/\/auth\/v1$/,''),
     key:s.anonKey||'',
     token:s.token||'',
     uid:s.uid||null
@@ -1932,8 +1941,21 @@ function sbLogin(email,password,fetchImpl){
     method:'POST',
     headers:{apikey:cfg.key,'Content-Type':'application/json'},
     body:JSON.stringify({email:email,password:password})
-  }).then(function(r){ return r.json(); }).then(function(j){
-    if(!j.access_token) throw new Error(j.error_description||j.msg||'登入失敗');
+  }).then(function(r){
+    return r.text().then(function(txt){
+      var body=null;
+      try{ body=JSON.parse(txt); }catch(e){}
+      if(!body){
+        var head=String(txt||'').replace(/\s+/g,' ').slice(0,80);
+        if(/<html|<!doctype/i.test(txt||'')){
+          throw new Error('伺服器回了網頁而不是資料（HTTP '+r.status+'）。多數是專案網址填錯，或者專案被暫停。網址應該像 https://xxxx.supabase.co');
+        }
+        throw new Error('回應看不懂（HTTP '+r.status+'）：'+head);
+      }
+      if(!body.access_token) throw new Error(body.error_description||body.msg||body.message||'登入失敗');
+      return body;
+    });
+  }).then(function(j){
     S.settings.token=j.access_token;
     S.settings.uid=(j.user&&j.user.id)||null;
     S.settings.email=email;
@@ -3818,7 +3840,7 @@ if(typeof window!=='undefined'){
     computeNudge:computeNudge, maybeNudge:maybeNudge,
     profileStats:profileStats, profileDims:profileDims, profileTraits:profileTraits,
     aiAnalyzeProfile:aiAnalyzeProfile, profileSnapshot:profileSnapshot,
-    extractMemory:extractMemory, factExists:factExists, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
+    extractMemory:extractMemory, factExists:factExists, isSystemishFact:isSystemishFact, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
     renderDoneTasks:renderDoneTasks,
     dismissTrait:dismissTrait, renderProfile:renderProfile,
     saveGmailToken:saveGmailToken, syncGmail:syncGmail, ingestGmail:ingestGmail,
