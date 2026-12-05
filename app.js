@@ -1324,11 +1324,56 @@ function isSystemishFact(b){
   if(/^（?(系統|小嘰)/.test(t)) return true;
   return false;
 }
+var FACT_CAP=25;
+function aliveFacts(){ return (S.facts||[]).filter(function(f){ return f && !f.deleted; }); }
+function factsOverCap(){ return aliveFacts().length >= FACT_CAP; }
+function applyConsolidated(list){
+  list=(list||[]).map(function(x){ return String(x||'').trim().slice(0,60); })
+    .filter(Boolean).slice(0,FACT_CAP);
+  if(!list.length) return false;
+  var existing={};
+  (S.facts||[]).forEach(function(f){ if(f && !f.deleted) existing[f.body||'']=f; });
+  var kept={}, out=[];
+  list.forEach(function(b){
+    kept[b]=true;
+    var e=existing[b];
+    if(e){ out.push(e); }
+    else { out.push({id:uid(),body:b,source:'ai',ts:Date.now(),updatedAt:Date.now()}); }
+  });
+  (S.facts||[]).forEach(function(f){
+    if(!f || f.deleted) return;
+    if(!kept[f.body||'']){ f.deleted=true; f.updatedAt=Date.now(); }
+  });
+  var dead=(S.facts||[]).filter(function(f){ return f && f.deleted; });
+  S.facts=out.concat(dead);
+  save();
+  return true;
+}
+var NL='\n';
+function consolidateFacts(opts){
+  if(!hasAI()) return Promise.resolve(false);
+  var cur=aliveFacts().map(function(f){ return f.body||''; }).filter(Boolean);
+  if(cur.length<3) return Promise.resolve(false);
+  var messages=[
+    {role:'system',content:'你是記憶編輯。你要把一份關於某人的記憶清單整理成更短、更準的清單。只保留性格特質、興趣、喜好、習慣、身份、價值觀、長期限制。合併重複或近似的條目，刪除一時狀態、有時限的事、以及任何關於助手自己的操作。用繁體中文。'},
+    {role:'user',content:'現有記憶：' + NL +
+      cur.map(function(t,i){ return (i+1)+'. '+t; }).join(NL) + NL + NL +
+      '輸出 JSON：{"facts":["一句，20字內"]}。上限 ' + (FACT_CAP-5) + ' 條，越精越好。寧願少也不要雜。'}
+  ];
+  return callLLM(messages,opts).then(function(text){
+    var m=String(text||'').match(/{[sS]*}/);
+    if(!m) return false;
+    var j=JSON.parse(m[0]);
+    var list=(j.facts||[]).filter(function(x){ return !isSystemishFact(x); });
+    return applyConsolidated(list);
+  }).catch(function(){ return false; });
+}
 function addFactAuto(body,expireAt){
   var b=String(body||'').trim().slice(0,120);
   if(!b) return false;
   if(isSystemishFact(b)) return false;
   if(factExists(b)) return false;
+  if(factsOverCap()) return false;
   var exp='';
   if(expireAt && /^\d{4}-\d{2}-\d{2}$/.test(String(expireAt))) exp=String(expireAt);
   S.facts.push({id:uid(),body:b,source:'ai',expiresAt:exp,ts:Date.now(),updatedAt:Date.now()});
@@ -1362,6 +1407,7 @@ function finishReply(raw){
     extractMemory(lastUser, r.text).then(function(list){
       var added=0;
       (list||[]).forEach(function(f){ if(addFactAuto(f.body, f.expire)) added++; });
+      if(added && aliveFacts().length >= FACT_CAP-4){ consolidateFacts().catch(function(){}); }
       if(added){ toast('記住了 '+added+' 件事'); renderMem(); }
     }).catch(function(){});
   }catch(e){}
@@ -1820,6 +1866,16 @@ function bindExtra(){
   bindFinish();
   bindConflicts();
   bindGmail();
+  var fc=document.getElementById('factClean');
+  if(fc) fc.onclick=function(){
+    if(!hasAI()){ toast('先設定 DeepSeek API Key'); return; }
+    fc.textContent='整理中…';
+    consolidateFacts().then(function(ok){
+      fc.textContent='整理記憶';
+      renderSettings();
+      toast(ok?'已整理':'沒有需要整理的');
+    }).catch(function(e){ fc.textContent='整理記憶'; toast(friendlyError(e)); });
+  };
   var pa=document.getElementById('profileAnalyze');
   if(pa) pa.onclick=function(){
     if(!hasAI()){ toast('先設定 DeepSeek API Key'); return; }
@@ -3840,7 +3896,8 @@ if(typeof window!=='undefined'){
     computeNudge:computeNudge, maybeNudge:maybeNudge,
     profileStats:profileStats, profileDims:profileDims, profileTraits:profileTraits,
     aiAnalyzeProfile:aiAnalyzeProfile, profileSnapshot:profileSnapshot,
-    extractMemory:extractMemory, factExists:factExists, isSystemishFact:isSystemishFact, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
+    extractMemory:extractMemory, factExists:factExists, isSystemishFact:isSystemishFact,
+    consolidateFacts:consolidateFacts, applyConsolidated:applyConsolidated, aliveFacts:aliveFacts, FACT_CAP:FACT_CAP, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
     renderDoneTasks:renderDoneTasks,
     dismissTrait:dismissTrait, renderProfile:renderProfile,
     saveGmailToken:saveGmailToken, syncGmail:syncGmail, ingestGmail:ingestGmail,
