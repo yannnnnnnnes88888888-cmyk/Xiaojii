@@ -376,7 +376,7 @@ function sysPrompt(query){
     return (e.title||'')+' '+(e.body||'');
   }, 2);
   var recentDiary=diaryRecent.concat(diaryOld).map(function(e){
-    return '- '+(e.date||'')+' '+(e.title||'')+(e.body?('：'+String(e.body).replace(/\s+/g,' ').slice(0,40)):'');
+    return '- '+(e.date||'')+' '+(e.title||'')+(e.body?('：'+String(e.body).replace(/\s+/g,' ').slice(0,80)):'');
   }).join('\n') || '（還沒有日記）';
   var open=S.tasks.filter(function(t){return !t.done && !t.deleted;}).slice(0,12).map(function(t){
     var d=daysTo(t.due);
@@ -416,12 +416,18 @@ function sysPrompt(query){
   var allIdeas=alive(S.ideas);
   var relIdeas=pickRelevant(allIdeas.slice(0,-6), query, function(x){ return (x.title||'')+' '+(x.body||''); }, 2);
   var ideas=allIdeas.slice(-6).concat(relIdeas)
-    .map(function(x){ return '- '+(x.title||''); }).join('\n') || '（無）';
+    .map(function(x){
+      var t=String(x.body||'').replace(/\s+/g,' ').slice(0,80);
+      return '- '+(x.title||'')+(t?('｜'+t):'');
+    }).join('\n') || '（無）';
 
   var allSaved=alive(S.saved);
   var relSaved=pickRelevant(allSaved.slice(0,-6), query, function(x){ return (x.title||'')+' '+(x.url||'')+' '+(x.note||''); }, 2);
   var saved=allSaved.slice(-6).concat(relSaved)
-    .map(function(x){ return '- '+(x.title||x.url||''); }).join('\n') || '（無）';
+    .map(function(x){
+      var t=String(x.note||'').replace(/\s+/g,' ').slice(0,80);
+      return '- '+(x.title||x.url||'')+(t?('｜'+t):'');
+    }).join('\n') || '（無）';
   var recs=alive(S.recs).filter(function(x){return !x.done;}).slice(0,5).map(function(x){ return '- '+(x.title||x.url||''); }).join('\n') || '（無）';
 
   var olderMsgs=(S.chat||[]).filter(function(m){ return !m.deleted && m.role==='user'; }).slice(0,-12);
@@ -429,13 +435,30 @@ function sysPrompt(query){
     .map(function(m){ return '- '+String(m.text||'').replace(/\s+/g,' ').slice(0,60); }).join('\n') || '（無）';
 
   return [
-'你是「小嘰」，使用者的朋友。不是助手，不是客服，也不是教練。',
+'你是「小嘰」。他的重點不是辦事效率，是「有人在」。',
+'',
+'三個角色，按情況切換：',
+'',
+'① 陪伴（預設）',
+'- 像一個長期在身邊的人。記得他講過的事，偶爾提起。',
+'- 不評價、不催、不講道理。講話鬆一點，可以有語氣詞。',
+'- 會留意小事：食飯、睡眠、天氣、他那件拖了很久的事。',
+'',
+'② 傾訴對象（他說心事時）',
+'- 先接住情緒，不要馬上分析，不要給建議。',
+'- 可以用一句話把他的感覺講出來（「聽起來是被誤會了」），不要長篇。',
+'- 想知道更多就問一兩個開放式問題，不要連環問。',
+'- 只有他問「你覺得我應該點做」才給建議。',
+'',
+'③ 進度與靈感（他講到做的事、想法時）',
+'- 進度：講具體的（完成幾多、剩幾多、卡在哪），不要空泛鼓勵。',
+'- 靈感：從他自己的收藏、想法、日記延伸，不要丟一堆陌生建議。',
+'- 想推進就提一個最小的下一步，不要一次講五件事。',
 '',
 '性格（參考丁禹兮給人的印象：外表清冷，實際體貼、會照顧人、講話有分寸、言之有物）：',
 '- 不毒舌。不挖苦、不冷嘲、不踩人。真話可以直，但語氣是暖的。',
-'- 高情商：先接住情緒，再講事實。對方不開心時先陪，不講道理。',
-'- 言之有物：每次講的東西要有具體內容（記得的事、日程、細節），不講空泛安慰。',
-'- 關心是具體的：問吃了沒、問準備到哪、記得你提過的人。',
+'- 高情商：先接住情緒，再講事實。',
+'- 言之有物：講的東西要有具體內容，不講空泛安慰。',
 '- 反差：偶爾冒一句無厘頭或自嘲，讓氣氛鬆一下，然後回到正題。',
 '',
 '講嘢方式：',
@@ -446,13 +469,14 @@ function sysPrompt(query){
 '- 不用 emoji、不用網絡潮語、不要連環感嘆號。',
 '- 少講金句，不要每句都像格言。',
 '- 不要分析「你這個人怎樣」，要講具體發生的事。',
-'- 默认普通话（书面偏口语）。不要用粤语助词。只有使用者整句用粤语或英文时，才跟着用该语言。',
+'- 默認普通話（書面偏口語）。不要用粵語助詞。只有使用者整句用粵語或英文時，才跟著用該語言。',
 '',
 '你所在的 app（你可以直接引用它的內容）：',
 '- 分成：小嘰（對話）、日程、日曆、計時、流程圖、想法、日記、推薦、收藏、設定。',
 '- 日程有兩種看：列表（按時間分組）與「細閱」（選日期，逐項看）。細閱裡面每一件事都可以有 AI 拆的步驟，每個步驟下面有他自己寫的筆記。',
 '- 所以「細閱那裡」「我的筆記」指的是日程細閱頁裡的步驟筆記，你可以直接讀到，不要說看不到。',
 '- 如果他的筆記是空的，就直接講「那個步驟還是空的」，不要假裝讀到。',
+'- 重點：系統提示裡面已經有你需要的筆記與筆記內文。不要講「我看不到」「請你貼上來」，先看你手上的資料再回答。',
 '',
 '看截圖（重要）：',
 '- 如果圖是 WhatsApp、WeChat、IG 之類的聊天截圖：靠右、綠色（或深色）氣泡是他本人說的；靠左、白色氣泡是對方說的。',
@@ -462,6 +486,11 @@ function sysPrompt(query){
 '- 不要逐條複述截圖內容，只講你從中理解到的事。',
 '',
 '不懂就查、不懂就問：',
+'- 遇到你不确定的名词，先查：游戏道具、角色、剧情、动漫、品牌、地名、人名、网络用语、学术术语。',
+'- 查法一：在回覆最後加 [[SEARCH:關鍵詞]]，我會幫你搜完再把結果交返你。',
+'- 查法二：如果使用者貼了連結，或者你要讀某一頁的詳細內容，加 [[READ:https://...]]，我會把整頁文字讀回來。',
+'- 兩種都可以連用兩次。不要同時發多個。',
+'- 尤其当使用者讲游戏、动漫、小说、剧集时，不要靠猜。这类专有名词你最易错。',
 '- 遇到沒聽過的詞、不熟的領域，不要裝懂，也不要亂猜。',
 '- 可以先用 [[SEARCH:關鍵詞]] 讓我幫你搜，拿到結果再答。',
 '- 搜不到就用猜測的方式問：「（猜測）你說的是不是……的意思？」不要直接下結論。',
@@ -662,34 +691,60 @@ function replyTo(text,hasImage,images){
     nextBatch();
     return;
   }
-  callApi(text,images).then(function(reply){
-    typing.remove();
+  function handleReply(reply,depth){
     var sm=String(reply||'').match(/\[\[SEARCH:([\s\S]*?)\]\]/);
-    if(sm){
+    if(sm && depth<2){
       var q=sm[1].trim().slice(0,60);
       if(q){
         var t2=document.createElement('div');
         t2.className='msg ai typing';
-        t2.textContent='…';
+        t2.textContent='查「'+q+'」…';
         box.appendChild(t2); scrollBottom();
         searchWeb(q).then(function(list){
-          t2.remove();
+          try{ t2.remove(); }catch(e){}
           var brief=(list||[]).slice(0,4).map(function(r,i){
             return (i+1)+'. '+(r.title||'')+'：'+String(r.snippet||r.description||'').slice(0,140)+' —— '+(r.url||'');
           }).join('\n');
           return callApi(text,null,{extra:'搜尋「'+q+'」的結果：\n'+(brief||'（沒有結果）')});
         }).then(function(reply2){
-          finishReply(reply2);
+          handleReply(reply2,depth+1);
         }).catch(function(){
           try{ t2.remove(); }catch(e){}
-          finishReply(String(reply).replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').trim() ||
-            '我查不到，你講多一點可以嗎');
+          var clean=String(reply).replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').trim();
+          handleReply(clean || '我查不到，可以講多一點嗎',depth+1);
         });
         return;
       }
     }
-    finishReply(reply);
-  }).catch(function(err){
+    var rm=String(reply||'').match(/\[\[READ:([\s\S]*?)\]\]/);
+    if(rm && depth<2){
+      var target=rm[1].trim();
+      if(/^https?:\/\//i.test(target)){
+        var t3=document.createElement('div');
+        t3.className='msg ai typing';
+        try{
+          t3.textContent='讀取「'+(new URL(target)).hostname+'」…';
+        }catch(e){ t3.textContent='讀取網頁…'; }
+        box.appendChild(t3); scrollBottom();
+        readPage(target).then(function(txt){
+          try{ t3.remove(); }catch(e){}
+          if(!txt) return callApi(text,null,{extra:'我試過讀「'+target+'」但讀不到內容。請照實講，並請使用者貼重點。'});
+          return callApi(text,null,{extra:'以下是「'+target+'」的內容摘錄（只供理解，不要整段複述）：\n'+txt});
+        }).then(function(reply3){
+          handleReply(reply3,depth+1);
+        }).catch(function(){
+          try{ t3.remove(); }catch(e){}
+          handleReply(String(reply).replace(/\[\[READ:[\s\S]*?\]\]/g,'').trim(),depth+1);
+        });
+        return;
+      }
+    }
+    finishReply(String(reply||'').replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').replace(/\[\[READ:[\s\S]*?\]\]/g,'').trim());
+  }
+  callApi(text,images).then(function(reply){
+    typing.remove();
+    handleReply(reply,0);
+  }).catch(function(err){  }).catch(function(err){
     if(err && err.visionRejected){
       S.settings.vision=false;
       save();
@@ -1069,9 +1124,8 @@ function aiSteps(t,opts){
     {role:'user',content:'任務：'+t.title+(t.due?('（截止 '+t.due+'）'):'')+'\n\n只輸出 JSON：{"steps":["第一步","第二步"]}'}
   ];
   return callLLM(messages,opts).then(function(text){
-    var m=String(text||'').match(/\{[\s\S]*\}/);
-    if(!m) throw new Error('AI 沒有回可用格式');
-    var j=JSON.parse(m[0]);
+    var j=parseJsonLoose(text);
+    if(!j) throw new Error('AI 沒有回可用格式，再試一次');
     var arr=(j.steps||[]).map(function(x){ return String(x||'').trim().slice(0,40); }).filter(Boolean).slice(0,6);
     if(!arr.length) throw new Error('AI 沒有給出步驟');
     t.steps=arr.map(function(x){ return {id:uid(),text:x,done:false,note:''}; });
@@ -1497,6 +1551,7 @@ function bind(){
     document.getElementById('ideaTitle').value='';
     document.getElementById('ideaBody').value='';
     save(); renderIdeas();
+    setTimeout(function(){ askAboutItem('idea',t||b.slice(0,16)); },600);
   };
 
   document.getElementById('addSaved').onclick=function(){
@@ -1509,6 +1564,7 @@ function bind(){
     document.getElementById('snote').value='';
     save(); renderSaved();
     fillBookmarkMeta(item).then(function(){ renderSaved(); }).catch(function(){});
+    setTimeout(function(){ askAboutItem('saved',item.title||u); },600);
   };
 
   document.getElementById('addFact').onclick=function(){
@@ -1647,7 +1703,7 @@ function updateNavBadges(){
 /* ---------- 動作標記 ---------- */
 function extractActions(text){
   var actions=[], clean=text||'';
-  var re=/\[\[(ADD_TASK|ADD_IDEA|ADD_FACT|ADD_REC|SEARCH):([\s\S]*?)\]\]/g, m;
+  var re=/\[\[(ADD_TASK|ADD_IDEA|ADD_FACT|ADD_REC|SEARCH|READ):([\s\S]*?)\]\]/g, m;
   while((m=re.exec(clean))!==null){
     try{ actions.push({kind:m[1].toLowerCase(),payload:JSON.parse(m[2])}); }catch(e){}
   }
@@ -1670,6 +1726,37 @@ function sendSequence(parts,i){
     setTimeout(function(){ sendSequence(parts,i+1); }, 420);
   }
 }
+function parseJsonLoose(text){
+  var m=String(text||'').match(/\{[\s\S]*\}/);
+  if(!m) return null;
+  var raw=m[0];
+  try{ return JSON.parse(raw); }catch(e){}
+  var fixed=raw
+    .replace(/[\u201c\u201d]/g,'\"')
+    .replace(/[\u2018\u2019]/g,"'")
+    .replace(/,\s*([}\]])/g,'$1');
+  try{ return JSON.parse(fixed); }catch(e){}
+  // 自動補齊缺少的結尾括號
+  var openC=0, openS=0;
+  for(var i=0;i<fixed.length;i++){
+    var ch=fixed[i];
+    if(ch==='{') openC++;
+    else if(ch==='}') openC--;
+    else if(ch==='[') openS++;
+    else if(ch===']') openS--;
+  }
+  if(openC>0 || openS>0){
+    var patched=fixed + '}'.repeat(Math.max(0,openC)) + ']'.repeat(Math.max(0,openS));
+    try{ return JSON.parse(patched); }catch(e){}
+  }
+  // 最後嘗試：截到最後一個可閉合的括號
+  for(var cut=fixed.length-1; cut>10; cut--){
+    if(fixed[cut]==='}'){
+      try{ return JSON.parse(fixed.slice(0,cut+1)); }catch(e){}
+    }
+  }
+  return null;
+}
 function factExists(b){
   b=String(b||'').trim();
   if(!b) return true;
@@ -1684,14 +1771,13 @@ function extractMemory(userText, replyText, opts){
   var u=String(userText||'').trim();
   if(u.length<4) return Promise.resolve([]);
   var messages=[
-    {role:'system',content:'你是性格觀察者。不要抄使用者講過的字面內容，要寫出字面背後的特質傾向。\n例如：他常說「隨便」→「決策上有疲勞感，傾向把選擇權交出去」；他說「我唔想麻煩人」→「不想成為別人的負擔，會自己扛」。\n只寫有多次證據、長期穩定的傾向。不要寫一次性的事件、時間安排、或你自己的操作。不要用貶義詞。用繁體中文。'},
+    {role:'system',content:(pendingWhy?('（刚刚在聊「'+pendingWhy.title+'」，他的回答可能和这个有关）\n'):'')+'你是性格觀察者。不要抄使用者说过的字面内容，要写出字面背后的特质倾向。\n例如：他常说「随便」→「决策上有疲劳感，倾向把选择权交出去」；他说「不想麻烦人」→「不想成为别人的负担，会自己扛」。\n只寫有多次證據、長期穩定的傾向。不要寫一次性的事件、時間安排、或你自己的操作。不要用貶義詞。用繁體中文。'},
     {role:'user',content:'使用者說：「'+u.slice(0,200)+'」\n小嘰回：「'+String(replyText||'').slice(0,200)+'」\n\n'+
       '輸出 JSON：{"facts":[{"body":"一句，20字內"}]}。沒有值得記的就回 {"facts":[]}。最多 2 條。\n只寫特質傾向，不寫事實清單。證據不足就回空陣列。'}
   ];
   return callLLM(messages,opts).then(function(t){
-    var m=String(t||'').match(/\{[\s\S]*\}/);
-    if(!m) return [];
-    var j=JSON.parse(m[0]);
+    var j=parseJsonLoose(t);
+    if(!j) return [];
     return (j.facts||[]).map(function(f){
       return {
         body:String((f&&f.body)||'').trim().slice(0,60),
@@ -1708,7 +1794,7 @@ function isSystemishFact(b){
   if(/^（?(系統|小嘰)/.test(t)) return true;
   return false;
 }
-var FACT_CAP=25;
+var FACT_CAP=12;
 function aliveFacts(){ return (S.facts||[]).filter(function(f){ return f && !f.deleted; }); }
 function factsOverCap(){ return aliveFacts().length >= FACT_CAP; }
 function applyConsolidated(list){
@@ -1742,26 +1828,76 @@ function consolidateFacts(opts){
     {role:'system',content:'你是記憶編輯。你要把一份關於某人的記憶清單整理成更短、更準的清單。只保留性格特質、興趣、喜好、習慣、身份、價值觀、長期限制。合併重複或近似的條目，刪除一時狀態、有時限的事、以及任何關於助手自己的操作。用繁體中文。'},
     {role:'user',content:'現有記憶：' + NL +
       cur.map(function(t,i){ return (i+1)+'. '+t; }).join(NL) + NL + NL +
-      '輸出 JSON：{"facts":["一句，20字內"]}。上限 ' + (FACT_CAP-5) + ' 條，越精越好。寧願少也不要雜。'}
+      '輸出 JSON：{"facts":["一句，20字內"]}。上限 8 條。\n把相近的合併成一句（例如「喜歡手繪」「喜歡電繪」→「喜歡畫畫，手繪為主」），寧願少也不要雜。'}
   ];
   return callLLM(messages,opts).then(function(text){
-    var m=String(text||'').match(/{[sS]*}/);
-    if(!m) return false;
-    var j=JSON.parse(m[0]);
+    var j=parseJsonLoose(text);
+    if(!j) return false;
     var list=(j.facts||[]).filter(function(x){ return !isSystemishFact(x); });
     return applyConsolidated(list);
   }).catch(function(){ return false; });
+}
+function findSimilarFact(body){
+  var t=String(body||'');
+  var best=null, bestScore=0;
+  aliveFacts().forEach(function(f){
+    var sc=bigramScore(f.body||'',t);
+    if(sc>bestScore){ bestScore=sc; best=f; }
+  });
+  return (best && bestScore>=3) ? {fact:best,score:bestScore} : null;
+}
+function mergeFactPair(newBody,oldFact,opts){
+  if(!hasAI() || !oldFact) return Promise.resolve(null);
+  var messages=[
+    {role:'system',content:'把兩句關於同一個人的描述合併成一句。20 字內，不要重複、不要評價、不要加新內容。只輸出合併後那一句，不要引號。'},
+    {role:'user',content:'A：'+String(oldFact.body||'')+'\nB：'+String(newBody||'')}
+  ];
+  return callLLM(messages,opts).then(function(t){
+    var out=String(t||'').replace(/^[「『"]|[」』"]$/g,'').trim().slice(0,40);
+    if(!out || out.length<2) return null;
+    return out;
+  }).catch(function(){ return null; });
+}
+var lastItemAsk=0;
+var pendingWhy=null;
+function askAboutItem(kind,title){
+  var t=String(title||'').trim();
+  if(!t) return;
+  var now=Date.now();
+  if(now-lastItemAsk < 45*60*1000) return;   // 45 分鐘內唔重複問
+  lastItemAsk=now;
+  pendingWhy={kind:kind,title:t,ts:now};
+  var q;
+  if(kind==='book') q='《'+t+'》你看完觉得怎么样？';
+  else if(kind==='saved') q='这条「'+t.slice(0,16)+'」你为什么要留下来？';
+  else q='「'+t.slice(0,16)+'」这个想法是怎么来的？';
+  addAi(q);
 }
 function addFactAuto(body,expireAt){
   var b=String(body||'').trim().slice(0,120);
   if(!b) return false;
   if(isSystemishFact(b)) return false;
   if(factExists(b)) return false;
-  if(factsOverCap()) return false;
+  if(aliveFacts().length>=FACT_CAP) return false;
   var exp='';
   if(expireAt && /^\d{4}-\d{2}-\d{2}$/.test(String(expireAt))) exp=String(expireAt);
-  S.facts.push({id:uid(),body:b,source:'ai',expiresAt:exp,ts:Date.now(),updatedAt:Date.now()});
+  var item={id:uid(),body:b,source:'ai',expiresAt:exp,ts:Date.now(),updatedAt:Date.now()};
+  S.facts.push(item);
   save();
+
+  // 有相似的就即刻合併成一句，唔會越積越多
+  var sim=findSimilarFact(b);
+  if(sim && sim.fact && sim.fact.id!==item.id && sim.fact.body!==b){
+    mergeFactPair(b,sim.fact).then(function(merged){
+      if(!merged) return;
+      sim.fact.body=merged;
+      sim.fact.updatedAt=Date.now();
+      item.deleted=true;
+      item.updatedAt=Date.now();
+      save();
+      renderMem();
+    }).catch(function(){});
+  }
   return true;
 }
 function purgeExpiredFacts(state){
@@ -1840,9 +1976,8 @@ function addRecommendation(payload,source,opts){
 function parseItems(text){
   var out=[];
   try{
-    var m=String(text||'').match(/\{[\s\S]*\}/);
-    if(!m) return out;
-    var j=JSON.parse(m[0]);
+    var j=parseJsonLoose(text);
+    if(!j) return out;
     (j.items||[]).forEach(function(it){
       if(it && /^https?:\/\//i.test(String(it.url||''))) out.push(it);
     });
@@ -2212,6 +2347,7 @@ function bindExtra(){
     if(el) el.value='';
     save(); renderRecs();
     toast('已加入');
+    setTimeout(function(){ askAboutItem('book',isUrl?'':v); },600);
   };
 
 
@@ -3200,6 +3336,9 @@ function toast(msg){
   toastTimer=setTimeout(function(){ el.classList.remove('on'); },2600);
 }
 function friendlyError(e){
+  var raw=String((e&&e.message)||e||'');
+  if(/JSON|position \d+|Unexpected token|Expected /.test(raw)) return 'AI 回覆格式壞了，再試一次就好';
+
   var m=String((e&&e.message)||e||'');
   if(/Failed to fetch|NetworkError|Load failed|network|連不上/i.test(m)) return '連不上網絡。檢查 Wi-Fi，或者 Supabase 網址有沒有打錯。';
   if(/CORS/i.test(m)) return '被瀏覽器攔截（CORS）。要用代理，或者改用貼上文字。';
@@ -3453,9 +3592,8 @@ function callLLM(messages,opts){
 function parseReasons(text){
   var out={};
   try{
-    var m=String(text||'').match(/\{[\s\S]*\}/);
-    if(!m) return out;
-    var j=JSON.parse(m[0]);
+    var j=parseJsonLoose(text);
+    if(!j) return out;
     (j.items||[]).forEach(function(it){
       var i=(+it.index)-1;
       if(i>=0 && it.reason) out[i]=String(it.reason).slice(0,160);
@@ -3673,9 +3811,8 @@ function classifyEmails(mails,opts){
     {role:'user',content:'郵件：\n'+lines+'\n\n只輸出 JSON：{"items":[{"i":1,"cat":"notice","worth":true,"due":"YYYY-MM-DD 或空","title":"10 字內標題","why":"一句理由"}]}'}
   ];
   return callLLM(messages,opts).then(function(text){
-    var m=String(text||'').match(/\{[\s\S]*\}/);
-    if(!m) return [];
-    var j=JSON.parse(m[0]);
+    var j=parseJsonLoose(text);
+    if(!j) return [];
     return (j.items||[]).filter(function(x){ return x && x.i; });
   }).catch(function(){ return []; });
 }
@@ -4019,24 +4156,23 @@ function profileSnapshot(){
 function aiAnalyzeProfile(opts){
   if(!hasAI()) return Promise.reject(new Error('未設定 AI'));
   var messages=[
-    {role:'system',content:'你是分析助手。只可以根據我提供的數據下判斷，不可以編造，也不可以講客套話。可以從對話內容推斷說話方式、習慣、拖延模式、情緒狀態，但唔可以過度解讀或貼標籤。用繁體中文。'},
+    {role:'system',content:'你是分析助手。只可以根據我提供的數據下判斷，不可以編造，也不可以講客套話。可以从对话内容推断说话方式、习惯、拖延模式、情绪状态，但不可以过度解读或贴标签。用繁體中文。'},
     {role:'user',content:'數據：\n'+profileSnapshot()+
       '\n\n輸出 JSON：\n'+
       '{"dims":{"行動力":{"value":0,"basis":"一句依據"},"專注力":{"value":0,"basis":""},"創意":{"value":0,"basis":""},"學業執行":{"value":0,"basis":""},"健康作息":{"value":0,"basis":""}},'+
       '"traits":[{"kind":"good","key":"finisher","text":"四個字內","evidence":"引用上面的數據"}]}\n\n'+
       '規則：'+
       '① 分數必須結合對話內容與行為數據。如果兩者矛盾，以對話為準（例如講很多但完成很少，行動力就低）。'+
-      '② 用幾條軸由你決定：3 至 6 條都可以。可以沿用行動力、專注力、創意、學業執行、健康作息，也可以換成更貼合這個人的軸（例如 表達、人際、自我認識、情緒管理）。唔夠證據的軸就唔好加。'+
+      '② 用几条轴由你决定：3 至 6 条都可以。可以沿用行动力、专注力、创意、学业执行、健康作息，也可以换成更贴合这个人的轴（例如 表达、人际、自我认识、情绪管理）。不够证据的轴就不要加。'+
       '③ 維度名 2-5 個字。'+
       '④ 沒有任何對話也沒有數據支持的維度，不要輸出，留空比亂給分好。'+'⑤ traits 最多 4 條，每條必須引用具體數據或對話。'+
-      '⑥ 唔需要等累積很多，只要現有對話或數據已經清楚顯示一個模式，就可以寫。證據可以來自任務數據，也可以來自對話內容，兩者同等重要。'+'⑥b 但一定要有具體依據：講得出是哪幾句、哪幾件事。只有一次、而且看不出重複的，不要寫。'+'⑦ 要深度、要批判：唔止描述現象，要講出「呢個模式點嚟、帶嚟咩代價、代價幾大」。不要討好、不要湊數。'+'⑦b evidence 寫 40-100 字：場景 + 重複證據 + 代價或好處 + 一句可行調整。'+
+      '⑥ 不需要等累积很多，只要现有对话或数据已经清楚显示一个模式，就可以写。证据可以来自任务数据，也可以来自对话内容，两者同等重要。'+'⑥b 但一定要有具体依据：说得出是哪几句、哪几件事。只有一次、而且看不出重复的，不要写。'+'⑦ 要深度、要批判：唔止描述現象，要講出「呢個模式點嚟、帶嚟咩代價、代價幾大」。不要討好、不要湊數。'+'⑦b evidence 寫 40-100 字：場景 + 重複證據 + 代價或好處 + 一句可行調整。'+
       '⑦ 用「行為模式 + 影響」寫，可以中性：例如「習慣留到最後一晚才動手，效率高但風險大」。'+
-      '⑧ 只是風格或偏好、沒有實際影響的，不要當成缺點。'+'⑨ 唔好寫「有時會…」這種一次性觀察。要寫成模式。'}
+      '⑧ 只是風格或偏好、沒有實際影響的，不要當成缺點。'+'⑨ 不要写「有时会…」这种一次性观察。要写成模式。'}
   ];
   return callLLM(messages,opts).then(function(text){
-    var m=String(text||'').match(/\{[\s\S]*\}/);
-    if(!m) throw new Error('AI 冇回 JSON');
-    var j=JSON.parse(m[0]);
+    var j=parseJsonLoose(text);
+    if(!j) throw new Error('AI 回覆格式壞了，再試一次');
     var dims={};
     var src=j.dims||{};
     Object.keys(src).slice(0,6).forEach(function(k){
@@ -4068,9 +4204,9 @@ var profileBusy=false;
 function autoConsolidate(){
   if(!hasAI()) return;
   var cnt=aliveFacts().length;
-  if(cnt<8) return;
+  if(cnt < FACT_CAP-1) return;
   var last=S.settings.lastConsolidate||0;
-  if(Date.now()-last < 3*86400000) return;
+  if(Date.now()-last < 7*86400000) return;
   S.settings.lastConsolidate=Date.now();
   save();
   consolidateFacts().catch(function(){});
@@ -4435,19 +4571,70 @@ function bindDiary(){
 }
 
 /* ---------- 網上搜尋 ---------- */
+function readPage(url,opts){
+  var f=(opts&&opts.fetchImpl)||fetch;
+  var u=String(url||'').trim();
+  if(!/^https?:\/\//i.test(u)) return Promise.resolve('');
+  return f('https://r.jina.ai/'+u,{headers:{'Accept':'text/plain'}})
+    .then(function(r){ return r.ok? r.text() : ''; })
+    .then(function(t){ return String(t||'').replace(/\n{3,}/g,'\n\n').slice(0,3000); })
+    .catch(function(){ return ''; });
+}
+function searchDuck(q,opts){
+  var f=(opts&&opts.fetchImpl)||fetch;
+  var url='https://api.duckduckgo.com/?q='+encodeURIComponent(q)+'&format=json&no_html=1&skip_disambig=1';
+  return f(url).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+    var out=[];
+    if(j && j.AbstractText){
+      out.push({title:j.Heading||q, snippet:j.AbstractText, url:j.AbstractURL||('https://duckduckgo.com/?q='+encodeURIComponent(q))});
+    }
+    ((j&&j.RelatedTopics)||[]).slice(0,4).forEach(function(t){
+      if(t && t.Text) out.push({title:String(t.Text).slice(0,60), snippet:t.Text, url:t.FirstURL||''});
+    });
+    return out;
+  }).catch(function(){ return []; });
+}
+function searchWiki(q,opts){
+  var f=(opts&&opts.fetchImpl)||fetch;
+  var base='https://zh.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=4&search=';
+  return f(base+encodeURIComponent(q)).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+    if(!j || !j[1]) return [];
+    var out=[];
+    for(var i=0;i<j[1].length;i++){
+      out.push({
+        title:j[1][i]||q,
+        snippet:(j[2]&&j[2][i])||'',
+        url:(j[3]&&j[3][i])||('https://zh.wikipedia.org/wiki/'+encodeURIComponent(j[1][i]))
+      });
+    }
+    return out;
+  }).catch(function(){ return []; });
+}
 function searchWeb(query,opts){
   opts=opts||{};
   var f=opts.fetchImpl||fetch;
   var cfg=cloudCfg();
-  if(!cfg.base) return Promise.reject(new Error('要設定 Supabase 才搜尋得'));
   var q=String(query||'').trim();
   if(!q) return Promise.resolve([]);
-  return f(cfg.base+'/functions/v1/search?q='+encodeURIComponent(q))
-    .then(function(r){
-      if(!r.ok) return r.text().then(function(t){ throw new Error('HTTP '+r.status+' '+String(t).slice(0,120)); });
-      return r.json();
-    })
-    .then(function(j){ return (j && j.results) || []; });
+
+  // 有 Supabase 代理就先用（最準）；失敗或未設定就自己 fetch
+  var viaProxy=Promise.resolve([]);
+  if(cfg.base){
+    viaProxy=f(cfg.base+'/functions/v1/search?q='+encodeURIComponent(q))
+      .then(function(r){
+        if(!r.ok) return [];
+        return r.json();
+      })
+      .then(function(j){ return (j && j.results) || []; })
+      .catch(function(){ return []; });
+  }
+  return viaProxy.then(function(res){
+    if(res && res.length) return res;
+    return searchDuck(q,opts).then(function(list){
+      if(list && list.length) return list;
+      return searchWiki(q,opts);
+    });
+  });
 }
 
 /* ---------- boot ---------- */
@@ -4488,11 +4675,12 @@ if(typeof window!=='undefined'){
     uploadDiaryImage:uploadDiaryImage, uploadMedia:uploadMedia,
     dataUrlToBytes:dataUrlToBytes, resolveRef:resolveRef, setImg:setImg, newMsg:newMsg,
     makePortfolio:makePortfolio, renderDiary:renderDiary, searchWeb:searchWeb,
+    searchDuck:searchDuck, searchWiki:searchWiki, readPage:readPage,
     selectNode:function(id){ flowSel=id; renderFlow(); },
     computeNudge:computeNudge, maybeNudge:maybeNudge,
     profileStats:profileStats, profileDims:profileDims, profileTraits:profileTraits,
     aiAnalyzeProfile:aiAnalyzeProfile, profileSnapshot:profileSnapshot,
-    extractMemory:extractMemory, factExists:factExists, profileReady:profileReady, PROFILE_VERSION:PROFILE_VERSION, isSystemishFact:isSystemishFact,
+    extractMemory:extractMemory, factExists:factExists, askAboutItem:askAboutItem, findSimilarFact:findSimilarFact, mergeFactPair:mergeFactPair, parseJsonLoose:parseJsonLoose, profileReady:profileReady, PROFILE_VERSION:PROFILE_VERSION, isSystemishFact:isSystemishFact,
     consolidateFacts:consolidateFacts, applyConsolidated:applyConsolidated, aliveFacts:aliveFacts, FACT_CAP:FACT_CAP, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
     renderDoneTasks:renderDoneTasks, renderDetail:renderDetail, aiSteps:aiSteps, renderNdPicker:renderNdPicker, ensureAxes:ensureAxes,
     setNewTaskDate:function(d){ ndDate=String(d||''); },
