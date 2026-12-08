@@ -300,9 +300,16 @@ function clearChat(){
   (S.chat||[]).forEach(function(m){
     if(!m.deleted){ m.deleted=true; m.updatedAt=Date.now(); n++; }
   });
+  // 個人特點與優缺點都是由對話推出來，一併清掉
+  var f=0;
+  (S.facts||[]).forEach(function(x){
+    if(x && !x.deleted){ x.deleted=true; x.updatedAt=Date.now(); f++; }
+  });
+  S.profile=null;
   save();
   renderChat();
-  toast('清了 '+n+' 條');
+  if(view==='settings') renderSettings();
+  toast('清了 '+n+' 條對話、'+f+' 條特點');
 }
 function bubble(m){
   var d=document.createElement('div');
@@ -1723,7 +1730,7 @@ function finishReply(raw){
       var added=0;
       (list||[]).forEach(function(f){ if(addFactAuto(f.body, f.expire)) added++; });
       if(added && aliveFacts().length >= FACT_CAP-4){ consolidateFacts().catch(function(){}); }
-      if(added){ toast('記住了 '+added+' 件事'); renderMem(); }
+      if(added){ renderMem(); }
     }).catch(function(){});
   }catch(e){}
 
@@ -2197,6 +2204,14 @@ function bindExtra(){
   if(pm) pm.onclick=function(){ detailMonth=new Date(detailMonth.getFullYear(),detailMonth.getMonth()-1,1); renderDetail(); };
   var nm=document.getElementById('dNextMonth');
   if(nm) nm.onclick=function(){ detailMonth=new Date(detailMonth.getFullYear(),detailMonth.getMonth()+1,1); renderDetail(); };
+  var tt2=document.getElementById('traitToggle');
+  if(tt2) tt2.onclick=function(){
+    var box=document.getElementById('traitDeep');
+    if(!box) return;
+    var open=box.style.display!=='none';
+    box.style.display=open?'none':'block';
+    tt2.textContent=open?'查看詳細':'收起';
+  };
   var dt=document.getElementById('dimToggle');
   if(dt) dt.onclick=function(){
     var box=document.getElementById('dimDetail');
@@ -3830,6 +3845,15 @@ function profileStats(){
   }).filter(function(x){ return x>0; }).sort(function(a,b){ return a-b; });
   var medianLead=leads.length ? leads[Math.floor(leads.length/2)] : null;
   var night=segs.filter(function(s){ var h=new Date(s.s).getHours(); return h<5; }).length;
+  var stamps=[];
+  ts.forEach(function(t){ if(t.ts) stamps.push(t.ts); });
+  (S.chat||[]).forEach(function(m){ if(m.ts) stamps.push(m.ts); });
+  alive(S.diary).forEach(function(e){ if(e.ts) stamps.push(e.ts); });
+  var spanDays=0;
+  if(stamps.length>1){
+    var mn=Math.min.apply(null,stamps), mx=Math.max.apply(null,stamps);
+    spanDays=Math.round((mx-mn)/86400000);
+  }
   var moodle=ts.filter(function(t){ return t.source==='moodle' && !!t.due; });
   var moodleDone=moodle.filter(function(t){ return t.done; }).length;
   return {
@@ -3837,7 +3861,7 @@ function profileStats(){
     withDue:withDue.length, doneWithDue:doneWithDue.length, overdue:overdue.length,
     segs:segs.length, totalMs:totalMs, avgMs:avgMs, medianLead:medianLead, night:night,
     ideas:alive(S.ideas).length, saved:alive(S.saved).length, chat:(S.chat||[]).length,
-    moodleDue:moodle.length, moodleDone:moodleDone
+    moodleDue:moodle.length, moodleDone:moodleDone, spanDays:spanDays
   };
 }
 function profileDims(st){
@@ -3885,24 +3909,25 @@ function profileDims(st){
 function profileTraits(st){
   st=st||profileStats();
   var out=[];
+
   var dismissed=S.settings.dismissedTraits||[];
   function add(kind,key,text,evidence){
     if(dismissed.indexOf(key)>=0) return;
     out.push({kind:kind,key:key,text:text,evidence:evidence});
   }
-  if(st.withDue>=5 && st.doneWithDue/st.withDue>=0.7){
+  if(st.withDue>=10 && st.doneWithDue/st.withDue>=0.75){
     add('good','finisher','會收尾','有截止日的任務 '+st.withDue+' 件，完成 '+st.doneWithDue+' 件');
   }
-  if(st.withDue>=5 && st.overdue/st.withDue>0.25){
+  if(st.withDue>=10 && st.overdue/st.withDue>0.25){
     add('bad','late','有時會壓線','現時有 '+st.overdue+' 件已過期（共 '+st.withDue+' 件有日期）');
   }
-  if(st.segs>=3 && st.avgMs>=25*60000){
+  if(st.segs>=10 && st.avgMs>=25*60000){
     add('good','deep','坐得低','平均每次計時 '+Math.round(st.avgMs/60000)+' 分鐘');
   }
-  if(st.segs>=3 && st.avgMs<10*60000){
+  if(st.segs>=10 && st.avgMs<10*60000){
     add('good','short','喜歡短時段','平均每次計時 '+Math.max(1,Math.round(st.avgMs/60000))+' 分鐘，屬碎片式節奏');
   }
-  if(st.medianLead!==null && st.withDue>=4 && st.medianLead<2*86400000){
+  if(st.medianLead!==null && st.withDue>=10 && st.medianLead<2*86400000){
     add('good','lastminute','最後階段衝刺','由建立到截止的中位數 '+(Math.round(st.medianLead/864000)/10)+' 日，短時間內完成');
   }
   return out;
@@ -3920,6 +3945,7 @@ function profileSnapshot(){
   var talk=(S.chat||[]).filter(function(m){ return m.role==='user' && !m.deleted; }).slice(-18)
     .map(function(m){ return '- '+String(m.text||'').replace(/\s+/g,' ').slice(0,50); }).join('\n');
   return [
+    '資料橫跨 '+st.spanDays+' 日',
     '任務：共 '+st.total+' 件，完成 '+st.done+'，過期 '+st.overdue+'，有截止日 '+st.withDue,
     '計時：'+st.segs+' 段，平均 '+Math.round(st.avgMs/60000)+' 分鐘，凌晨時段 '+st.night+' 段',
     '想法 '+st.ideas+'，收藏 '+st.saved+'，日記 '+alive(S.diary).length+' 篇',
@@ -3941,9 +3967,9 @@ function aiAnalyzeProfile(opts){
       '② 除了行動力、專注力、創意、學業執行、健康作息，你也可以根據對話新增維度（例如 表達、人際、自我認識、情緒管理），最多 6 個。'+
       '③ 維度名 2-5 個字。'+
       '④ 沒有任何對話也沒有數據支持的維度，不要輸出，留空比亂給分好。'+'⑤ traits 最多 4 條，每條必須引用具體數據或對話。'+
-      '⑥ traits 不要用貶義詞、不要貼性格標籤（例如「懶」「廢」「三分鐘熱度」）。'+
+      '⑥ 每個模式都要有至少三次重複的證據，唔好靠單一事件。證據可以來自任務數據，也可以來自對話內容，兩者同等重要。'+'⑦ 要深度、要批判：唔止描述現象，要講出「呢個模式點嚟、帶嚟咩代價、代價幾大」。不要討好、不要湊數。'+'⑦b evidence 寫 40-100 字：場景 + 重複證據 + 代價或好處 + 一句可行調整。'+
       '⑦ 用「行為模式 + 影響」寫，可以中性：例如「習慣留到最後一晚才動手，效率高但風險大」。'+
-      '⑧ 只是風格或偏好、沒有實際影響的，不要當成缺點。'}
+      '⑧ 只是風格或偏好、沒有實際影響的，不要當成缺點。'+'⑨ 唔好寫「有時會…」這種一次性觀察。要寫成模式。'}
   ];
   return callLLM(messages,opts).then(function(text){
     var m=String(text||'').match(/\{[\s\S]*\}/);
@@ -3966,7 +3992,7 @@ function aiAnalyzeProfile(opts){
         kind:(t.kind==='bad'?'bad':'good'),
         key:String(t.key||('ai'+i)).slice(0,20),
         text:String(t.text||'').slice(0,20),
-        evidence:String(t.evidence||'').slice(0,60)
+        evidence:String(t.evidence||'').slice(0,140)
       };
     }).filter(function(t){ return t.text; });
     S.profile={dims:dims,traits:traits,updatedAt:Date.now()};
@@ -4040,11 +4066,30 @@ function renderProfile(){
       var a=document.createElement('span');
       a.textContent=(t.kind==='good'?'優點 · ':'缺點 · ')+t.text;
       a.style.color=(t.kind==='good')?'var(--ok)':'var(--danger)';
-      var wrap=document.createElement('span');
-      wrap.textContent=t.evidence;
-      row.appendChild(a); row.appendChild(wrap);
+      row.appendChild(a);
       tl.appendChild(row);
     });
+    var deep=document.getElementById('traitDeep');
+    if(deep){
+      deep.innerHTML='';
+      traits.forEach(function(t){
+        var block=document.createElement('div');
+        block.style.marginBottom='14px';
+        var h=document.createElement('div');
+        h.style.fontWeight='600';
+        h.style.fontSize='13.5px';
+        h.style.marginBottom='4px';
+        h.style.color=(t.kind==='good')?'var(--ok)':'var(--danger)';
+        h.textContent=(t.kind==='good'?'優點 · ':'缺點 · ')+t.text;
+        var b=document.createElement('div');
+        b.style.fontSize='13px';
+        b.style.color='var(--ink2)';
+        b.style.lineHeight='1.6';
+        b.textContent=t.evidence||'（沒有詳細說明）';
+        block.appendChild(h); block.appendChild(b);
+        deep.appendChild(block);
+      });
+    }
   }
   autoConsolidate();
   autoProfile();
