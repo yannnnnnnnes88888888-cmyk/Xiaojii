@@ -378,15 +378,24 @@ function sysPrompt(query){
   var recentDiary=diaryRecent.concat(diaryOld).map(function(e){
     return '- '+(e.date||'')+' '+(e.title||'')+(e.body?('：'+String(e.body).replace(/\s+/g,' ').slice(0,40)):'');
   }).join('\n') || '（還沒有日記）';
-  var open=S.tasks.filter(function(t){return !t.done && !t.deleted;}).slice(0,8).map(function(t){
+  var open=S.tasks.filter(function(t){return !t.done && !t.deleted;}).slice(0,12).map(function(t){
     var d=daysTo(t.due);
     var line='- '+(t.title)+'（'+(t.due||'無日期')+(d!==null?('，剩 '+d+' 日'):'')+'）';
     var st=(t.steps||[]).map(function(x){
-      return (x.done?'✓':'○')+x.text+(x.note?('｜筆記：'+String(x.note).slice(0,40)):'');
+      return (x.done?'✓':'○')+x.text+(x.note?('｜筆記：'+String(x.note).replace(/\s+/g,' ').slice(0,120)):'');
     });
     if(st.length) line+='\n  步驟：'+st.join('；');
     return line;
   }).join('\n') || '- （無）';
+
+  // 所有有筆記的任務（即使已完成或無日期）都要看得到
+  var noted=(S.tasks||[]).filter(function(t){
+    return !t.deleted && (t.steps||[]).some(function(x){ return x.note && String(x.note).trim(); });
+  }).slice(0,8).map(function(t){
+    var ns=(t.steps||[]).filter(function(x){ return x.note && String(x.note).trim(); })
+      .map(function(x){ return x.text+'：'+String(x.note).replace(/\s+/g,' ').slice(0,120); });
+    return '- '+(t.title||'')+'（'+(t.done?'已完成':(t.due||'無日期'))+'）'+ns.join('；');
+  }).join('\n') || '（無）';
 
   var fl=null;
   if(S.flows && S.flows.length){
@@ -439,6 +448,12 @@ function sysPrompt(query){
 '- 不要分析「你這個人怎樣」，要講具體發生的事。',
 '- 默认普通话（书面偏口语）。不要用粤语助词。只有使用者整句用粤语或英文时，才跟着用该语言。',
 '',
+'你所在的 app（你可以直接引用它的內容）：',
+'- 分成：小嘰（對話）、日程、日曆、計時、流程圖、想法、日記、推薦、收藏、設定。',
+'- 日程有兩種看：列表（按時間分組）與「細閱」（選日期，逐項看）。細閱裡面每一件事都可以有 AI 拆的步驟，每個步驟下面有他自己寫的筆記。',
+'- 所以「細閱那裡」「我的筆記」指的是日程細閱頁裡的步驟筆記，你可以直接讀到，不要說看不到。',
+'- 如果他的筆記是空的，就直接講「那個步驟還是空的」，不要假裝讀到。',
+'',
 '看截圖（重要）：',
 '- 如果圖是 WhatsApp、WeChat、IG 之類的聊天截圖：靠右、綠色（或深色）氣泡是他本人說的；靠左、白色氣泡是對方說的。',
 '- 只有綠色靠右那些，才可以用「你說過」來理解。不要把對方的話當成他講的。',
@@ -482,6 +497,9 @@ recentDiary,
 '',
 '未完成的事：',
 open,
+'',
+'他寫過的筆記（他自己打的字，可以直接引用）：',
+noted,
 '',
 '現在的流程圖：',
 flowText,
