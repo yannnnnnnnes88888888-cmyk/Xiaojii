@@ -488,6 +488,7 @@ function sysPrompt(query){
 '- 不要逐條複述截圖內容，只講你從中理解到的事。',
 '',
 '不懂就查、不懂就問：',
+'- 對方叫你「查一下」「查查」「搜一下」，是要你上網查，不是要把它加入日程。不要發 ADD_TASK。',
 '- 對方提到某個名詞（遊戲道具、角色、劇集、品牌），你其實知道，就直接講（「縛心紅是燕雲十六聲的紅色外觀」），不要用反問代替回答。',
 '- 只有真的不確定才問，而且問一次就夠；不要為了顯得親切而裝作不知道。',
 '- 系統可能已經幫你查過並附上「網上剛查到的資料」。先看那段，再決定怎麼答。',
@@ -653,6 +654,9 @@ function send(){
     pushUserMessage(text,refs);
   });
 }
+function wantsLookup(text){
+  return /查一?下|查吓|查查|查下|幫我查|帮忙查|搜一下|搜尋|搜索|search|google|睇下|看一下|邊度有|哪里买|哪里買/i.test(String(text||''));
+}
 function replyTo(text,hasImage,images){
   var box=document.getElementById('msgs');
   var typing=document.createElement('div');
@@ -700,7 +704,7 @@ function replyTo(text,hasImage,images){
     nextBatch();
     return;
   }
-  function handleReply(reply,depth){
+  function handleReply(reply,depth,skip){
     var sm=String(reply||'').match(/\[\[SEARCH:([\s\S]*?)\]\]/);
     if(sm && depth<2){
       var q=sm[1].trim().slice(0,60);
@@ -716,11 +720,11 @@ function replyTo(text,hasImage,images){
           }).join('\n');
           return callApi(text,null,{extra:'搜尋「'+q+'」的結果：\n'+(brief||'（沒有結果）')});
         }).then(function(reply2){
-          handleReply(reply2,depth+1);
+          handleReply(reply2,depth+1,skip);
         }).catch(function(){
           try{ t2.remove(); }catch(e){}
           var clean=String(reply).replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').trim();
-          handleReply(clean || '我查不到，可以講多一點嗎',depth+1);
+          handleReply(clean || '我查不到，可以講多一點嗎',depth+1,skip);
         });
         return;
       }
@@ -740,15 +744,15 @@ function replyTo(text,hasImage,images){
           if(!txt) return callApi(text,null,{extra:'我試過讀「'+target+'」但讀不到內容。請照實講，並請使用者貼重點。'});
           return callApi(text,null,{extra:'以下是「'+target+'」的內容摘錄（只供理解，不要整段複述）：\n'+txt});
         }).then(function(reply3){
-          handleReply(reply3,depth+1);
+          handleReply(reply3,depth+1,skip);
         }).catch(function(){
           try{ t3.remove(); }catch(e){}
-          handleReply(String(reply).replace(/\[\[READ:[\s\S]*?\]\]/g,'').trim(),depth+1);
+          handleReply(String(reply).replace(/\[\[READ:[\s\S]*?\]\]/g,'').trim(),depth+1,skip);
         });
         return;
       }
     }
-    finishReply(String(reply||'').replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').replace(/\[\[READ:[\s\S]*?\]\]/g,'').trim());
+    finishReply(String(reply||'').replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').replace(/\[\[READ:[\s\S]*?\]\]/g,'').trim(), skip);
   }
   var useOfficial = !!(S.settings.officialSearch && hasAI() && !(images&&images.length));
   if(useOfficial){
@@ -759,13 +763,13 @@ function replyTo(text,hasImage,images){
     callOfficialSearch(text).then(function(reply){
       try{ note2.remove(); }catch(e){}
       typing.remove();
-      handleReply(reply,0);
+      handleReply(reply,0,wantsLookup(text));
     }).catch(function(err){
       try{ note2.remove(); }catch(e){}
       // 失敗就退回原本的路徑
       groundContext(text).then(function(ctx){
         return callApi(text,images,ctx?{extra:'網上資料：\n'+ctx}:undefined);
-      }).then(function(reply){ typing.remove(); handleReply(reply,0); })
+      }).then(function(reply){ typing.remove(); handleReply(reply,0,wantsLookup(text)); })
         .catch(function(){ typing.remove(); addAi('連不上：'+(err&&err.message?err.message:'')); });
     });
     return;
@@ -782,7 +786,7 @@ function replyTo(text,hasImage,images){
     return callApi(text,images,opt);
   }).then(function(reply){
     typing.remove();
-    handleReply(reply,0);
+    handleReply(reply,0,wantsLookup(text));
   }).catch(function(err){  }).catch(function(err){
     if(err && err.visionRejected){
       S.settings.vision=false;
@@ -2019,9 +2023,9 @@ function purgeExpiredFacts(state){
   if(changed && st===S) save();
   return changed;
 }
-function finishReply(raw){
+function finishReply(raw,skipActions){
   var r=extractActions(raw);
-  r.actions.forEach(function(a){
+  if(!skipActions) r.actions.forEach(function(a){
     if(a.kind==='add_rec'){ addRecommendation(a.payload,'ai').catch(function(){}); }
     else if(a.kind==='add_fact'){ addFactAuto(a.payload && a.payload.body); }
     else if(a.kind==='add_task'||a.kind==='add_idea'){ propose(a.kind,a.payload,'小嘰提出'); }
@@ -4887,6 +4891,7 @@ if(typeof window!=='undefined'){
     makePortfolio:makePortfolio, renderDiary:renderDiary, searchWeb:searchWeb,
     searchDuck:searchDuck, searchWiki:searchWiki, readPage:readPage,
     groundContext:groundContext,
+    wantsLookup:wantsLookup,
     callOfficialSearch:callOfficialSearch,
     groundQuery:groundQuery,
     selectNode:function(id){ flowSel=id; renderFlow(); },
