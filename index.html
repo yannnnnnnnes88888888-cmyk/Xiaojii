@@ -270,9 +270,17 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
   font-size:14px;border:1px solid transparent}
 .datechip.on .dd{background:#111114;color:#fff}
 .datechip.today .dd{border-color:#111114}
+.datechip.dim .dw,.datechip.dim .dd{opacity:.38}
 .step{display:flex;gap:10px;align-items:flex-start;margin-top:10px}
 .stepbox{flex:1}
 .stepnote{width:100%;margin-top:6px;min-height:34px;font-size:13px}
+
+.selbox{appearance:none;-webkit-appearance:none;background:#f7f7fa;border:1px solid var(--line);
+  border-radius:12px;padding:10px 28px 10px 12px;font:inherit;font-size:14px;color:var(--ink);
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b8b96' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M6 9l6 6 6-6'/></svg>");
+  background-repeat:no-repeat;background-position:right 10px center}
+.dates{scroll-behavior:smooth}
+.datechip.on .dd{animation:pop .32s var(--spring)}
 </style>
 </head>
 <body>
@@ -313,18 +321,14 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
       <div class="row">
         <input id="nt" placeholder="要做的事" style="flex:1;min-width:150px">
       </div>
-      <div class="row" style="margin-top:10px;justify-content:space-between;align-items:center">
-        <button class="btn ghost small" id="ndPrev">‹</button>
-        <div id="ndLabel" style="font-weight:600;font-size:13.5px"></div>
-        <button class="btn ghost small" id="ndNext">›</button>
+      <div class="row" style="margin-top:10px;gap:8px">
+        <select id="ndY" class="selbox" style="flex:1.2"></select>
+        <select id="ndM" class="selbox" style="flex:1"></select>
+        <select id="ndD" class="selbox" style="flex:1"></select>
       </div>
-      <div id="ndStrip" class="dates"></div>
-      <div class="row" style="margin-top:8px;justify-content:space-between;align-items:center">
-        <span class="hint" id="ndChosen">沒有日期</span>
-        <div class="row" style="gap:8px">
-          <button class="btn ghost small" id="ndClear">清除</button>
-          <button class="btn small" id="addTask">加入</button>
-        </div>
+      <div class="row" style="margin-top:10px;justify-content:space-between;align-items:center">
+        <span class="hint" id="ndChosen"></span>
+        <button class="btn small" id="addTask">加入</button>
       </div>
     </div>
     <div class="row" style="margin:0 0 10px">

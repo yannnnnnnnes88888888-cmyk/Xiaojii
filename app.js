@@ -263,7 +263,12 @@ function renderStarters(){
 }
 function scrollBottom(){
   var m=document.querySelector('main');
-  if(m) m.scrollTop=m.scrollHeight;
+  if(!m) return;
+  m.scrollTop=m.scrollHeight;
+  if(typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(function(){ m.scrollTop=m.scrollHeight; });
+  }
+  setTimeout(function(){ m.scrollTop=m.scrollHeight; },140);
 }
 function renderChat(){
   var box=document.getElementById('msgs');
@@ -795,73 +800,125 @@ function renderDoneTasks(){
   });
 }
 var ndMonth=new Date();
-var ndDate='';
+var ndDate=ymd(new Date());
+function ndPad(x){ return (x<10?'0':'')+x; }
 function renderNdPicker(){
-  var lab=document.getElementById('ndLabel');
-  var strip=document.getElementById('ndStrip');
+  var yEl=document.getElementById('ndY');
+  var mEl=document.getElementById('ndM');
+  var dEl=document.getElementById('ndD');
   var chosen=document.getElementById('ndChosen');
-  if(!lab||!strip) return;
-  var y=ndMonth.getFullYear(), m=ndMonth.getMonth();
-  lab.textContent=y+' 年 '+(m+1)+' 月';
-  strip.innerHTML='';
-  var days=new Date(y,m+1,0).getDate();
-  var wk=['日','一','二','三','四','五','六'];
-  for(var i=1;i<=days;i++){
-    var ds=ymd(new Date(y,m,i));
-    var d=document.createElement('div');
-    d.className='datechip'+(ds===ndDate?' on':'');
-    var dw=document.createElement('div');
-    dw.className='dw';
-    dw.textContent=wk[new Date(y,m,i).getDay()];
-    var dd=document.createElement('div');
-    dd.className='dd';
-    dd.textContent=i;
-    d.appendChild(dw); d.appendChild(dd);
-    d.onclick=(function(k){ return function(){
-      ndDate=(ndDate===k)?'':k;
-      renderNdPicker();
-    }; })(ds);
-    strip.appendChild(d);
-  }
-  if(chosen){
-    chosen.textContent=ndDate?ndDate:'沒有日期';
-    chosen.style.color=ndDate?'var(--ink)':'var(--ink2)';
-  }
-  // 選中那天滾到中間
-  try{
-    var on=strip.querySelector('.datechip.on');
-    if(on && on.offsetLeft!==undefined){
-      strip.scrollLeft=Math.max(0,on.offsetLeft-120);
+  if(!yEl||!mEl||!dEl) return;
+
+  var now=new Date();
+  if(yEl.options && mEl.options && !yEl.options.length){
+    for(var y=now.getFullYear();y<=now.getFullYear()+5;y++){
+      var o=document.createElement('option');
+      o.value=y; o.textContent=y+' 年';
+      yEl.appendChild(o);
     }
-  }catch(e){}
+    for(var m=1;m<=12;m++){
+      var om=document.createElement('option');
+      om.value=m; om.textContent=m+' 月';
+      mEl.appendChild(om);
+    }
+  }
+
+  var cur=ndDate?new Date(ndDate+'T00:00:00'):new Date();
+  var y=cur.getFullYear(), mo=cur.getMonth()+1;
+  if(yEl.options) yEl.value=y;
+  if(mEl.options) mEl.value=mo;
+
+  var days=new Date(y,mo,0).getDate();
+  var keep=cur.getDate();
+  dEl.innerHTML='';
+  for(var d=1;d<=days;d++){
+    var od=document.createElement('option');
+    od.value=d; od.textContent=d+' 日';
+    dEl.appendChild(od);
+  }
+  if(dEl.options) dEl.value=Math.min(keep,days);
+  ndDate=y+'-'+ndPad(mo)+'-'+ndPad(Math.min(keep,days));
+
+  if(chosen) chosen.textContent=ndDate.replace(/-/g,' / ');
+}
+function ndSync(){
+  var yEl=document.getElementById('ndY');
+  var mEl=document.getElementById('ndM');
+  var dEl=document.getElementById('ndD');
+  if(!yEl||!mEl||!dEl) return;
+  var y=+ (yEl.value||new Date().getFullYear()), mo=+ (mEl.value||(new Date().getMonth()+1));
+  var days=new Date(y,mo,0).getDate();
+  var prev=+(dEl.value||1)||1;
+  dEl.innerHTML='';
+  for(var d=1;d<=days;d++){
+    var od=document.createElement('option');
+    od.value=d; od.textContent=d+' 日';
+    dEl.appendChild(od);
+  }
+  if(dEl.options) dEl.value=Math.min(prev,days);
+  ndDate=y+'-'+ndPad(mo)+'-'+ndPad(+(dEl.value||1));
+  var chosen=document.getElementById('ndChosen');
+  if(chosen) chosen.textContent=ndDate.replace(/-/g,' / ');
 }
 function stepsOf(t){
   return Array.isArray(t.steps)?t.steps:[];
 }
+var detailRangeEnd=null;
 function renderDetail(){
   var mon=document.getElementById('dMonth');
   var strip=document.getElementById('dStrip');
   if(!mon||!strip) return;
   var y=detailMonth.getFullYear(), m=detailMonth.getMonth();
   mon.textContent=y+' 年 '+(m+1)+' 月';
+
+  // 連續日期：本月前一週 → 本月 → 下個月（滾到底自動再延長）
+  var monthEnd=new Date(y,m+1,0);
+  if(!detailRangeEnd || detailRangeEnd < monthEnd) detailRangeEnd=new Date(y,m+1,14);
+  var rangeStart=new Date(y,m,1-7);
+  var prevScroll=strip.scrollLeft||0;
+
   strip.innerHTML='';
-  var days=new Date(y,m+1,0).getDate();
   var wk=['日','一','二','三','四','五','六'];
   var todayStr=ymd(new Date());
-  for(var i=1;i<=days;i++){
-    var ds=ymd(new Date(y,m,i));
+  var cur=new Date(rangeStart.getTime());
+  var guard=0;
+  while(cur<=detailRangeEnd && guard<400){
+    guard++;
+    var ds=ymd(cur);
+    var other=(cur.getMonth()!==m);
     var d=document.createElement('div');
-    d.className='datechip'+(ds===detailDate?' on':'')+(ds===todayStr?' today':'');
+    d.className='datechip'+(ds===detailDate?' on':'')+(ds===todayStr?' today':'')+(other?' dim':'');
     var dw=document.createElement('div');
     dw.className='dw';
-    dw.textContent=wk[new Date(y,m,i).getDay()];
+    dw.textContent=wk[cur.getDay()];
     var dd=document.createElement('div');
     dd.className='dd';
-    dd.textContent=i;
+    dd.textContent=cur.getDate();
     d.appendChild(dw); d.appendChild(dd);
-    d.onclick=(function(k){ return function(){ detailDate=k; renderDetail(); }; })(ds);
+    var stamp=new Date(cur.getTime());
+    d.onclick=(function(k,mm,yy){ return function(){
+      detailDate=k;
+      if(mm!==detailMonth.getMonth() || yy!==detailMonth.getFullYear()){
+        detailMonth=new Date(yy,mm,1);
+        detailRangeEnd=null;
+      }
+      renderDetail();
+    }; })(ds, stamp.getMonth(), stamp.getFullYear());
     strip.appendChild(d);
+    cur=new Date(cur.getFullYear(),cur.getMonth(),cur.getDate()+1);
   }
+
+  // 選中那格置中
+  try{
+    var on=strip.querySelector('.datechip.on');
+    if(on && on.offsetLeft!==undefined){
+      if(prevScroll>0 && !on.dataset?.x){
+        strip.scrollLeft=Math.max(0, on.offsetLeft - (strip.clientWidth||300)/2 + 23);
+      }else{
+        strip.scrollLeft=Math.max(0, on.offsetLeft - (strip.clientWidth||300)/2 + 23);
+      }
+    }
+  }catch(e){}
 
   var box=document.getElementById('dTasks');
   if(!box) return;
@@ -928,6 +985,24 @@ function renderDetail(){
     };
     card.appendChild(btn);
     box.appendChild(card);
+  });
+}
+function bindDetailScroll(){
+  var strip=document.getElementById('dStrip');
+  if(!strip || strip._bound) return;
+  strip._bound=true;
+  strip.addEventListener('scroll',function(){
+    if(!detailRangeEnd) return;
+    var nearEnd=(strip.scrollLeft + (strip.clientWidth||300)) >= ((strip.scrollWidth||0) - 160);
+    if(nearEnd && strip._extending!==true){
+      strip._extending=true;
+      detailRangeEnd=new Date(detailRangeEnd.getFullYear(),detailRangeEnd.getMonth(),detailRangeEnd.getDate()+21);
+      var keep=detailDate;
+      renderDetail();
+      detailDate=keep;
+      strip.scrollLeft=strip.scrollWidth - (strip.clientWidth||300) - 200;
+      setTimeout(function(){ strip._extending=false; },300);
+    }
   });
 }
 function aiSteps(t,opts){
@@ -1335,12 +1410,10 @@ function bind(){
     document.getElementById('nt').value='';
     save(); renderTasks();
   };
-  var ndp=document.getElementById('ndPrev');
-  if(ndp) ndp.onclick=function(){ ndMonth=new Date(ndMonth.getFullYear(),ndMonth.getMonth()-1,1); renderNdPicker(); };
-  var ndn=document.getElementById('ndNext');
-  if(ndn) ndn.onclick=function(){ ndMonth=new Date(ndMonth.getFullYear(),ndMonth.getMonth()+1,1); renderNdPicker(); };
-  var ndc=document.getElementById('ndClear');
-  if(ndc) ndc.onclick=function(){ ndDate=''; renderNdPicker(); };
+  ['ndY','ndM','ndD'].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el) el.onchange=ndSync;
+  });
   document.getElementById('prevM').onclick=function(){ calMonth.setMonth(calMonth.getMonth()-1); renderCal(); };
   document.getElementById('nextM').onclick=function(){ calMonth.setMonth(calMonth.getMonth()+1); renderCal(); };
 
