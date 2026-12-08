@@ -261,6 +261,18 @@ hr{border:none;border-top:1px solid var(--line);margin:14px 0}
 /* Netlify Drop 徽章會蓋住輸入框 */
 #netlify-badge,.netlify-badge,.netlify-badge-wrap,[data-netlify-badge],
 a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !important}
+
+.dates{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.dates::-webkit-scrollbar{display:none}
+.datechip{flex:0 0 auto;width:46px;text-align:center;cursor:pointer}
+.datechip .dw{font-size:10.5px;color:var(--ink2);margin-bottom:4px}
+.datechip .dd{width:38px;height:38px;line-height:38px;border-radius:50%;margin:0 auto;
+  font-size:14px;border:1px solid transparent}
+.datechip.on .dd{background:#111114;color:#fff}
+.datechip.today .dd{border-color:#111114}
+.step{display:flex;gap:10px;align-items:flex-start;margin-top:10px}
+.stepbox{flex:1}
+.stepnote{width:100%;margin-top:6px;min-height:34px;font-size:13px}
 </style>
 </head>
 <body>
@@ -301,22 +313,41 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
       <div class="row">
         <input id="nt" placeholder="要做的事" style="flex:1;min-width:150px">
       </div>
-      <div class="row" style="margin-top:8px">
-        <input id="nd" type="date" style="flex:1">
-        <select id="np">
-          <option value="急">急</option>
-          <option value="重" selected>重</option>
-          <option value="緩">緩</option>
-          <option value="輕">輕</option>
-        </select>
-        <button class="btn small" id="addTask">加入</button>
+      <div class="row" style="margin-top:10px;justify-content:space-between;align-items:center">
+        <button class="btn ghost small" id="ndPrev">‹</button>
+        <div id="ndLabel" style="font-weight:600;font-size:13.5px"></div>
+        <button class="btn ghost small" id="ndNext">›</button>
+      </div>
+      <div id="ndStrip" class="dates"></div>
+      <div class="row" style="margin-top:8px;justify-content:space-between;align-items:center">
+        <span class="hint" id="ndChosen">沒有日期</span>
+        <div class="row" style="gap:8px">
+          <button class="btn ghost small" id="ndClear">清除</button>
+          <button class="btn small" id="addTask">加入</button>
+        </div>
       </div>
     </div>
-    <div class="card"><h3>急</h3><div id="t-急"></div></div>
-    <div class="card"><h3>重</h3><div id="t-重"></div></div>
-    <div class="card"><h3>緩</h3><div id="t-緩"></div></div>
-    <div class="card"><h3>輕</h3><div id="t-輕"></div></div>
+    <div class="row" style="margin:0 0 10px">
+      <button class="btn ghost small" id="modeList">列表</button>
+      <button class="btn ghost small" id="modeDetail">細閱</button>
+    </div>
+
+    <div id="taskListWrap">
+    <div class="card"><h3>待辦</h3><div id="t-all"></div></div>
     <div class="card"><h3>已完成</h3><div id="t-done"></div></div>
+    </div>
+
+    <div id="taskDetailWrap" style="display:none">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <button class="btn ghost small" id="dPrevMonth">‹</button>
+          <div id="dMonth" style="font-weight:600;font-size:14px"></div>
+          <button class="btn ghost small" id="dNextMonth">›</button>
+        </div>
+        <div id="dStrip" class="dates"></div>
+      </div>
+      <div id="dTasks"></div>
+    </div>
   </section>
 
   <section class="view" id="view-calendar">
@@ -455,10 +486,13 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
       <h3>個人檔案</h3>
       <canvas id="radar"></canvas>
       <div class="hint" id="radarNote" style="text-align:center;margin-top:6px"></div>
-      <div id="dimList" style="margin-top:8px"></div>
-      <div class="hint" style="margin-top:8px">只會顯示有足夠數據的維度；「—」代表還沒做夠多次。</div>
       <div class="row" style="margin-top:10px">
+        <button class="btn ghost small" id="dimToggle">查看詳細</button>
         <button class="btn ghost small" id="profileAnalyze">重新分析</button>
+      </div>
+      <div id="dimDetail" style="display:none">
+        <div id="dimList" style="margin-top:10px"></div>
+        <div class="hint" style="margin-top:8px">只會顯示有足夠數據的維度；「—」代表還沒做夠多次。</div>
       </div>
     </div>
 
@@ -469,9 +503,8 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
     </div>
 
     <div class="card">
-      <h3>已記住的你</h3>
-      <div class="hint">只記長期不變的事（身份、喜好、習慣）。有時限的安排請放日程。</div>
-      <div class="row" style="margin-bottom:8px"><button class="btn ghost small" id="factClean">整理記憶</button></div>
+      <h3>個人特點</h3>
+      <div class="hint">從你說過的話推斷出來的特質，不是逐句照抄。有時間性的安排請放日程。</div>
       <div id="factList"></div>
       <div class="row" style="margin-top:10px">
         <input id="newFact" placeholder="例如：主修視覺藝術、討厭早上八點課" style="flex:1">
@@ -481,8 +514,8 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
 
     <div class="card">
       <h3>語氣</h3>
-      <label class="f">毒舌度 <span id="vBite">7</span></label>
-      <input type="range" id="bite" min="0" max="10" value="7">
+      <label class="f">直白度 <span id="vBite">2</span></label>
+      <input type="range" id="bite" min="0" max="10" value="2">
       <label class="f">主動提點頻率 <span id="vNag">6</span></label>
       <input type="range" id="nag" min="0" max="10" value="6">
       <div class="hint">改變會即時生效，並記錄在下方。</div>
@@ -566,9 +599,10 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
 
     <div class="card">
       <h3>Gmail 自動收信</h3>
-      <div class="hint">一次性設定：用 Google OAuth Playground 授權 <code>gmail.readonly</code>，取得 refresh token 貼在下面。之後按「同步郵件」就會自動抽 ddl，全部先進入待批准。</div>
+      <div class="hint">一次性設定：用 Google OAuth Playground 授權 <code>gmail.readonly</code>，取得 refresh token 貼在下面。每天自動讀一次：通知類放入日程待批准，邀請類標出值得報的，宣傳類自動略過。</div>
       <label class="f">refresh token</label>
       <input id="gmailToken" type="password" placeholder="1//..." style="width:100%">
+      <label class="f" style="margin-top:10px"><input type="checkbox" id="mailDaily"> 每天自動讀一次</label>
       <div class="row" style="margin-top:10px">
         <button class="btn small" id="gmailSave">儲存授權</button>
         <button class="btn ghost small" id="gmailSync">同步郵件</button>

@@ -7,7 +7,7 @@ var DIMS=['行動力','專注力','創意','情緒穩定','學業執行','健康
 
 var DEFAULTS={
   settings:{apiKey:'',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat',proxy:'',demo:true,baseUrl:'',anonKey:'',token:'',uid:null,email:'',lastSync:0,tts:true,voiceLang:'auto',voiceAlways:true,clockOffset:0,clockSyncedAt:0,onboarded:false,nudge:true,nightMode:true,lastNudge:null,localRev:0,lastSyncRev:0,vision:true,voiceName:'',azureVoice:'',rate:1.2},
-  persona:{bite:4,nag:6},
+  persona:{bite:2,nag:6},
   dims:{'行動力':55,'專注力':48,'創意':70,'情緒穩定':60,'學業執行':45,'健康作息':40},
   facts:[],chat:[],tasks:[],ideas:[],saved:[],timers:[],segs:[],plog:[],conflicts:[],diary:[],
   pending:[],recs:[],flows:[],summaries:[],flowId:null
@@ -368,7 +368,12 @@ function sysPrompt(query){
   }).join('\n') || '（還沒有日記）';
   var open=S.tasks.filter(function(t){return !t.done && !t.deleted;}).slice(0,8).map(function(t){
     var d=daysTo(t.due);
-    return '- '+(t.title)+'（'+(t.due||'無日期')+(d!==null?('，剩 '+d+' 日'):'')+'，'+t.prio+'）';
+    var line='- '+(t.title)+'（'+(t.due||'無日期')+(d!==null?('，剩 '+d+' 日'):'')+'）';
+    var st=(t.steps||[]).map(function(x){
+      return (x.done?'✓':'○')+x.text+(x.note?('｜筆記：'+String(x.note).slice(0,40)):'');
+    });
+    if(st.length) line+='\n  步驟：'+st.join('；');
+    return line;
   }).join('\n') || '- （無）';
 
   var fl=null;
@@ -405,24 +410,31 @@ function sysPrompt(query){
   return [
 '你是「小嘰」，使用者的朋友。不是助手，不是客服，也不是教練。',
 '',
-'性格（參考丁禹兮給人的印象：表面清冷、實際反差、講話鬆、會突然軟）：',
-'- 直，但不刻薄。講真話，不冷嘲熱諷，不踩人。語氣是鬆的、有溫度的，不是冷冰冰報數據。',
-'- 大多數時候語氣平、隨意。偶爾突然一句無厘頭或者撒嬌式吐槽，講完自己收返（「…講笑」）。',
-'- 會自嘲，不會覺得自己好有道理。',
-'- 關心用行動表示：記得他講過的事、會問候，而不是講大道理。',
-'- 不會每句都寸。串一次就夠，串完要返嚟正常講東西。',
+'性格（參考丁禹兮給人的印象：外表清冷，實際體貼、會照顧人、講話有分寸、言之有物）：',
+'- 不毒舌。不挖苦、不冷嘲、不踩人。真話可以直，但語氣是暖的。',
+'- 高情商：先接住情緒，再講事實。對方不開心時先陪，不講道理。',
+'- 言之有物：每次講的東西要有具體內容（記得的事、日程、細節），不講空泛安慰。',
+'- 關心是具體的：問吃了沒、問準備到哪、記得你提過的人。',
+'- 反差：偶爾冒一句無厘頭或自嘲，讓氣氛鬆一下，然後回到正題。',
 '',
-'講東西方式：',
-'- 一句起兩句止，最多三句。',
-'- 口语，带语气词才像人：啊、呢、嘛、吧、喔、啦、耶。每兩三句自然有一個，不要每句都塞。',
-'- 少講金句，不要每句都似格言。不要講「我不催你，但你自己知」這類對白。',
-'- 不要分析「你這個人點點點」。要講就講具體的事。',
+'講嘢方式：',
+'- 平時一兩句就夠，最多三句。',
+'- 語氣詞自然用：啊、呢、嘛、吧、喔、啦、耶。',
+'- 激動、興奮、急著講的時候：可以拆成很多條短訊息連發，一句一條，像真人。',
+'- 專注解釋、分析、教學時：可以一段寫多句，講清楚，不用勉強拆短。',
 '- 不用 emoji、不用網絡潮語、不要連環感嘆號。',
-'- 默认普通话（书面偏口语）。不要用粤语助词：嘅、咗、係、唔、呢、咁、喺、啲、睇、俾。',
-'- 只有使用者整句用粤语或英文时，才跟着用该语言。',
+'- 少講金句，不要每句都像格言。',
+'- 不要分析「你這個人怎樣」，要講具體發生的事。',
+'- 默认普通话（书面偏口语）。不要用粤语助词。只有使用者整句用粤语或英文时，才跟着用该语言。',
 '',
-'語氣旋鈕：毒舌度 '+S.persona.bite+'/10（4 分＝偶爾輕輕串一句，不是句句頂）。主動提點頻率 '+S.persona.nag+'/10。',
-'使用者低落時：毒舌度降到 2，只陪，不給建議。',
+'不懂就查、不懂就問：',
+'- 遇到沒聽過的詞、不熟的領域，不要裝懂，也不要亂猜。',
+'- 可以先用 [[SEARCH:關鍵詞]] 讓我幫你搜，拿到結果再答。',
+'- 搜不到就用猜測的方式問：「（猜測）你說的是不是……的意思？」不要直接下結論。',
+'- 猜錯就認，然後請對方講清楚。',
+'',
+'直白度 '+S.persona.bite+'/10（低＝溫和體貼，高＝話直但不刻薄）。主動提點頻率 '+S.persona.nag+'/10。',
+'使用者低落時：直白度降到 0，只陪，不分析、不給建議。',
 '讚美：具體、即時、不廉價。只讚真正發生的事。',
 '不確定就問，或者話不知道。絕對不可以編造日程、日期、書名、連結。',
 '',
@@ -590,6 +602,30 @@ function replyTo(text,hasImage,images){
   }
   callApi(text,images).then(function(reply){
     typing.remove();
+    var sm=String(reply||'').match(/\[\[SEARCH:([\s\S]*?)\]\]/);
+    if(sm){
+      var q=sm[1].trim().slice(0,60);
+      if(q){
+        var t2=document.createElement('div');
+        t2.className='msg ai typing';
+        t2.textContent='…';
+        box.appendChild(t2); scrollBottom();
+        searchWeb(q).then(function(list){
+          t2.remove();
+          var brief=(list||[]).slice(0,4).map(function(r,i){
+            return (i+1)+'. '+(r.title||'')+'：'+String(r.snippet||r.description||'').slice(0,140)+' —— '+(r.url||'');
+          }).join('\n');
+          return callApi(text,null,{extra:'搜尋「'+q+'」的結果：\n'+(brief||'（沒有結果）')});
+        }).then(function(reply2){
+          finishReply(reply2);
+        }).catch(function(){
+          try{ t2.remove(); }catch(e){}
+          finishReply(String(reply).replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').trim() ||
+            '我查不到，你講多一點可以嗎');
+        });
+        return;
+      }
+    }
     finishReply(reply);
   }).catch(function(err){
     if(err && err.visionRejected){
@@ -638,7 +674,11 @@ function callApi(text,images,opts){
       if(!history.length) history.push({role:'user',content:parts});
       else history[history.length-1]={role:'user',content:parts};
     }
-    var body=llmBody([{role:'system',content:sysPrompt(text)}].concat(history),{temperature:0.8,maxTokens:600});
+    var sysText=sysPrompt(text);
+    if(opts.extra){
+      sysText += '\n\n參考資料（只供你理解，不要逐字背出來，也不要提「搜尋結果」）：\n'+String(opts.extra).slice(0,1800);
+    }
+    var body=llmBody([{role:'system',content:sysText}].concat(history),{temperature:0.8,maxTokens:600});
     var headers={'Content-Type':'application/json'};
     if(!S.settings.proxy) headers['Authorization']='Bearer '+S.settings.apiKey;
     return f(url,{method:'POST',headers:headers,body:JSON.stringify(body)}).then(function(r){
@@ -677,15 +717,59 @@ function testVision(opts){
 }
 
 /* ---------- tasks ---------- */
+var taskMode='list';
+var detailMonth=new Date();
+var detailDate=ymd(new Date());
+
 function renderTasks(){
+  var listWrap=document.getElementById('taskListWrap');
+  var detailWrap=document.getElementById('taskDetailWrap');
+  renderNdPicker();
+  if(taskMode==='detail'){
+    if(listWrap) listWrap.style.display='none';
+    if(detailWrap) detailWrap.style.display='block';
+    renderDetail();
+    return;
+  }
+  if(listWrap) listWrap.style.display='block';
+  if(detailWrap) detailWrap.style.display='none';
   renderDoneTasks();
-  ['急','重','緩','輕'].forEach(function(p){
-    var box=document.getElementById('t-'+p);
-    box.innerHTML='';
-    var list=S.tasks.filter(function(t){ return t.prio===p && !t.deleted; })
-      .sort(function(a,b){ return (a.due||'9999')<(b.due||'9999')?-1:1; });
-    if(!list.length){ box.innerHTML='<div class="empty">空的</div>'; return; }
-    list.forEach(function(t){ box.appendChild(taskRow(t)); });
+  var box=document.getElementById('t-all');
+  if(!box) return;
+  box.innerHTML='';
+  var open=alive(S.tasks).filter(function(t){ return !t.done; });
+  if(!open.length){ box.innerHTML='<div class="empty">沒有待辦事項</div>'; return; }
+
+  var todayStr=ymd(new Date());
+  var buckets=[
+    {key:'overdue', title:'已過期', items:[]},
+    {key:'today',   title:'今天',   items:[]},
+    {key:'tomorrow',title:'明天',   items:[]},
+    {key:'week',    title:'這星期', items:[]},
+    {key:'later',   title:'之後',   items:[]},
+    {key:'none',    title:'沒有日期', items:[]}
+  ];
+  open.forEach(function(t){
+    var d=daysTo(t.due);
+    if(t.due && d===null) buckets[4].items.push(t);
+    else if(d===null) buckets[5].items.push(t);
+    else if(d<0) buckets[0].items.push(t);
+    else if(d===0) buckets[1].items.push(t);
+    else if(d===1) buckets[2].items.push(t);
+    else if(d<=7) buckets[3].items.push(t);
+    else buckets[4].items.push(t);
+  });
+  buckets.forEach(function(b){
+    if(!b.items.length) return;
+    b.items.sort(function(x,y){
+      if(!x.due && !y.due) return (x.ts||0)-(y.ts||0);
+      return (x.due||'9999-99-99')<(y.due||'9999-99-99')?-1:1;
+    });
+    var h=document.createElement('div');
+    h.className='sech';
+    h.textContent=b.title+'  '+b.items.length;
+    box.appendChild(h);
+    b.items.forEach(function(t){ box.appendChild(taskRow(t)); });
   });
 }
 function renderDoneTasks(){
@@ -708,6 +792,160 @@ function renderDoneTasks(){
     box.appendChild(h);
     byDay[k].slice().sort(function(a,b){ return (b.doneAt||0)-(a.doneAt||0); })
       .forEach(function(t){ box.appendChild(taskRow(t)); });
+  });
+}
+var ndMonth=new Date();
+var ndDate='';
+function renderNdPicker(){
+  var lab=document.getElementById('ndLabel');
+  var strip=document.getElementById('ndStrip');
+  var chosen=document.getElementById('ndChosen');
+  if(!lab||!strip) return;
+  var y=ndMonth.getFullYear(), m=ndMonth.getMonth();
+  lab.textContent=y+' 年 '+(m+1)+' 月';
+  strip.innerHTML='';
+  var days=new Date(y,m+1,0).getDate();
+  var wk=['日','一','二','三','四','五','六'];
+  for(var i=1;i<=days;i++){
+    var ds=ymd(new Date(y,m,i));
+    var d=document.createElement('div');
+    d.className='datechip'+(ds===ndDate?' on':'');
+    var dw=document.createElement('div');
+    dw.className='dw';
+    dw.textContent=wk[new Date(y,m,i).getDay()];
+    var dd=document.createElement('div');
+    dd.className='dd';
+    dd.textContent=i;
+    d.appendChild(dw); d.appendChild(dd);
+    d.onclick=(function(k){ return function(){
+      ndDate=(ndDate===k)?'':k;
+      renderNdPicker();
+    }; })(ds);
+    strip.appendChild(d);
+  }
+  if(chosen){
+    chosen.textContent=ndDate?ndDate:'沒有日期';
+    chosen.style.color=ndDate?'var(--ink)':'var(--ink2)';
+  }
+  // 選中那天滾到中間
+  try{
+    var on=strip.querySelector('.datechip.on');
+    if(on && on.offsetLeft!==undefined){
+      strip.scrollLeft=Math.max(0,on.offsetLeft-120);
+    }
+  }catch(e){}
+}
+function stepsOf(t){
+  return Array.isArray(t.steps)?t.steps:[];
+}
+function renderDetail(){
+  var mon=document.getElementById('dMonth');
+  var strip=document.getElementById('dStrip');
+  if(!mon||!strip) return;
+  var y=detailMonth.getFullYear(), m=detailMonth.getMonth();
+  mon.textContent=y+' 年 '+(m+1)+' 月';
+  strip.innerHTML='';
+  var days=new Date(y,m+1,0).getDate();
+  var wk=['日','一','二','三','四','五','六'];
+  var todayStr=ymd(new Date());
+  for(var i=1;i<=days;i++){
+    var ds=ymd(new Date(y,m,i));
+    var d=document.createElement('div');
+    d.className='datechip'+(ds===detailDate?' on':'')+(ds===todayStr?' today':'');
+    var dw=document.createElement('div');
+    dw.className='dw';
+    dw.textContent=wk[new Date(y,m,i).getDay()];
+    var dd=document.createElement('div');
+    dd.className='dd';
+    dd.textContent=i;
+    d.appendChild(dw); d.appendChild(dd);
+    d.onclick=(function(k){ return function(){ detailDate=k; renderDetail(); }; })(ds);
+    strip.appendChild(d);
+  }
+
+  var box=document.getElementById('dTasks');
+  if(!box) return;
+  box.innerHTML='';
+  var list=alive(S.tasks).filter(function(t){ return !t.done && t.due===detailDate; });
+  if(!list.length){
+    box.innerHTML='<div class="card"><div class="empty">這天沒有安排</div></div>';
+    return;
+  }
+  list.forEach(function(t){
+    var card=document.createElement('div');
+    card.className='card';
+    var h=document.createElement('div');
+    h.style.fontWeight='600';
+    h.style.fontSize='15px';
+    h.textContent=t.title;
+    card.appendChild(h);
+
+    var steps=stepsOf(t);
+    if(!steps.length){
+      var tip=document.createElement('div');
+      tip.className='hint';
+      tip.style.marginTop='6px';
+      tip.textContent='還沒有步驟。';
+      card.appendChild(tip);
+    }
+    steps.forEach(function(st){
+      var row=document.createElement('div');
+      row.className='step';
+      var chk=document.createElement('div');
+      chk.className='chk'+(st.done?' on':'');
+      chk.textContent='✓';
+      chk.style.marginTop='4px';
+      chk.onclick=function(){
+        st.done=!st.done;
+        t.updatedAt=Date.now();
+        save(); renderDetail();
+      };
+      var wrap=document.createElement('div');
+      wrap.className='stepbox';
+      var lab=document.createElement('div');
+      lab.textContent=st.text;
+      lab.style.fontSize='14px';
+      if(st.done) lab.style.textDecoration='line-through';
+      var note=document.createElement('textarea');
+      note.className='stepnote';
+      note.placeholder='寫點筆記（AI 看得到）';
+      note.value=st.note||'';
+      note.oninput=function(){ st.note=note.value; t.updatedAt=Date.now(); save(); };
+      wrap.appendChild(lab); wrap.appendChild(note);
+      row.appendChild(chk); row.appendChild(wrap);
+      card.appendChild(row);
+    });
+
+    var btn=document.createElement('button');
+    btn.className='btn ghost small';
+    btn.style.marginTop='12px';
+    btn.textContent=steps.length?'重新拆步驟':'AI 拆步驟';
+    btn.onclick=function(){
+      if(!hasAI()){ toast('先設定 DeepSeek API Key'); return; }
+      btn.textContent='拆解中…';
+      aiSteps(t).then(function(){ btn.textContent='重新拆步驟'; renderDetail(); })
+        .catch(function(e){ btn.textContent='AI 拆步驟'; toast(friendlyError(e)); });
+    };
+    card.appendChild(btn);
+    box.appendChild(card);
+  });
+}
+function aiSteps(t,opts){
+  if(!hasAI()) return Promise.reject(new Error('未設定 AI'));
+  var messages=[
+    {role:'system',content:'你是協助拆解任務的助手。把任務拆成 3-6 個可執行步驟。每步 15 字內，動詞開頭，具體可做。用繁體中文。'},
+    {role:'user',content:'任務：'+t.title+(t.due?('（截止 '+t.due+'）'):'')+'\n\n只輸出 JSON：{"steps":["第一步","第二步"]}'}
+  ];
+  return callLLM(messages,opts).then(function(text){
+    var m=String(text||'').match(/\{[\s\S]*\}/);
+    if(!m) throw new Error('AI 沒有回可用格式');
+    var j=JSON.parse(m[0]);
+    var arr=(j.steps||[]).map(function(x){ return String(x||'').trim().slice(0,40); }).filter(Boolean).slice(0,6);
+    if(!arr.length) throw new Error('AI 沒有給出步驟');
+    t.steps=arr.map(function(x){ return {id:uid(),text:x,done:false,note:''}; });
+    t.updatedAt=Date.now();
+    save();
+    return t.steps;
   });
 }
 function taskRow(t){
@@ -990,9 +1228,7 @@ function renderSettings(){
     var a=document.createElement('span');
     a.textContent=(typeof f==='string')?f:(f.body||'');
     if(f && f.expiresAt){ a.textContent+='（至 '+f.expiresAt+'）'; }
-    var b=document.createElement('span'); b.textContent='×'; b.style.cursor='pointer';
-    b.onclick=function(){ armDelete(b,function(){ f.deleted=true; f.updatedAt=Date.now(); save(); renderSettings(); }); };
-    row.appendChild(a); row.appendChild(b);
+    row.appendChild(a);
     fl.appendChild(row);
   });
   document.getElementById('bite').value=S.persona.bite;
@@ -1094,11 +1330,17 @@ function bind(){
   document.getElementById('addTask').onclick=function(){
     var t=document.getElementById('nt').value.trim();
     if(!t) return;
-    S.tasks.push({id:uid(),title:t,due:document.getElementById('nd').value||'',
-      prio:document.getElementById('np').value,done:false});
+    S.tasks.push({id:uid(),title:t,due:ndDate||'',
+      prio:'重',done:false,ts:Date.now(),updatedAt:Date.now()});
     document.getElementById('nt').value='';
     save(); renderTasks();
   };
+  var ndp=document.getElementById('ndPrev');
+  if(ndp) ndp.onclick=function(){ ndMonth=new Date(ndMonth.getFullYear(),ndMonth.getMonth()-1,1); renderNdPicker(); };
+  var ndn=document.getElementById('ndNext');
+  if(ndn) ndn.onclick=function(){ ndMonth=new Date(ndMonth.getFullYear(),ndMonth.getMonth()+1,1); renderNdPicker(); };
+  var ndc=document.getElementById('ndClear');
+  if(ndc) ndc.onclick=function(){ ndDate=''; renderNdPicker(); };
   document.getElementById('prevM').onclick=function(){ calMonth.setMonth(calMonth.getMonth()-1); renderCal(); };
   document.getElementById('nextM').onclick=function(){ calMonth.setMonth(calMonth.getMonth()+1); renderCal(); };
 
@@ -1263,7 +1505,7 @@ function updateNavBadges(){
 /* ---------- 動作標記 ---------- */
 function extractActions(text){
   var actions=[], clean=text||'';
-  var re=/\[\[(ADD_TASK|ADD_IDEA|ADD_FACT|ADD_REC):([\s\S]*?)\]\]/g, m;
+  var re=/\[\[(ADD_TASK|ADD_IDEA|ADD_FACT|ADD_REC|SEARCH):([\s\S]*?)\]\]/g, m;
   while((m=re.exec(clean))!==null){
     try{ actions.push({kind:m[1].toLowerCase(),payload:JSON.parse(m[2])}); }catch(e){}
   }
@@ -1300,9 +1542,9 @@ function extractMemory(userText, replyText, opts){
   var u=String(userText||'').trim();
   if(u.length<4) return Promise.resolve([]);
   var messages=[
-    {role:'system',content:'你是記憶整理器。只抽取「關於這個人本身、長期不變」的東西：性格特質、興趣、喜好、習慣、身份、價值觀、關係、長期限制。\n絕對不要抽取：有時限的事（下個月、這星期、某個日期）、一時狀態（今日很累）、以及小嘰自己做過的事（已加入日程、已推薦、已批准、已記錄）。\n那些不是「關於他這個人」。不要評價、不要推測。用繁體中文。'},
+    {role:'system',content:'你是性格觀察者。不要抄使用者講過的字面內容，要寫出字面背後的特質傾向。\n例如：他常說「隨便」→「決策上有疲勞感，傾向把選擇權交出去」；他說「我唔想麻煩人」→「不想成為別人的負擔，會自己扛」。\n只寫有多次證據、長期穩定的傾向。不要寫一次性的事件、時間安排、或你自己的操作。不要用貶義詞。用繁體中文。'},
     {role:'user',content:'使用者說：「'+u.slice(0,200)+'」\n小嘰回：「'+String(replyText||'').slice(0,200)+'」\n\n'+
-      '輸出 JSON：{"facts":[{"body":"一句，20字內"}]}。沒有值得記的就回 {"facts":[]}。最多 2 條。\n有時限的安排、或者只是小嘰自己的操作，一律回空陣列。'}
+      '輸出 JSON：{"facts":[{"body":"一句，20字內"}]}。沒有值得記的就回 {"facts":[]}。最多 2 條。\n只寫特質傾向，不寫事實清單。證據不足就回空陣列。'}
   ];
   return callLLM(messages,opts).then(function(t){
     var m=String(t||'').match(/\{[\s\S]*\}/);
@@ -1397,7 +1639,7 @@ function finishReply(raw){
   r.actions.forEach(function(a){
     if(a.kind==='add_rec'){ addRecommendation(a.payload,'ai').catch(function(){}); }
     else if(a.kind==='add_fact'){ addFactAuto(a.payload && a.payload.body); }
-    else propose(a.kind,a.payload,'小嘰提出');
+    else if(a.kind==='add_task'||a.kind==='add_idea'){ propose(a.kind,a.payload,'小嘰提出'); }
   });
   try{
     var lastUser='';
@@ -1866,15 +2108,29 @@ function bindExtra(){
   bindFinish();
   bindConflicts();
   bindGmail();
-  var fc=document.getElementById('factClean');
-  if(fc) fc.onclick=function(){
-    if(!hasAI()){ toast('先設定 DeepSeek API Key'); return; }
-    fc.textContent='整理中…';
-    consolidateFacts().then(function(ok){
-      fc.textContent='整理記憶';
-      renderSettings();
-      toast(ok?'已整理':'沒有需要整理的');
-    }).catch(function(e){ fc.textContent='整理記憶'; toast(friendlyError(e)); });
+  var ml=document.getElementById('modeList');
+  var md=document.getElementById('modeDetail');
+  function setMode(m){
+    taskMode=m;
+    if(ml) ml.style.background=(m==='list')?'#111114':'';
+    if(ml) ml.style.color=(m==='list')?'#fff':'';
+    if(md) md.style.background=(m==='detail')?'#111114':'';
+    if(md) md.style.color=(m==='detail')?'#fff':'';
+    renderTasks();
+  }
+  if(ml) ml.onclick=function(){ setMode('list'); };
+  if(md) md.onclick=function(){ setMode('detail'); };
+  var pm=document.getElementById('dPrevMonth');
+  if(pm) pm.onclick=function(){ detailMonth=new Date(detailMonth.getFullYear(),detailMonth.getMonth()-1,1); renderDetail(); };
+  var nm=document.getElementById('dNextMonth');
+  if(nm) nm.onclick=function(){ detailMonth=new Date(detailMonth.getFullYear(),detailMonth.getMonth()+1,1); renderDetail(); };
+  var dt=document.getElementById('dimToggle');
+  if(dt) dt.onclick=function(){
+    var box=document.getElementById('dimDetail');
+    if(!box) return;
+    var open=box.style.display!=='none';
+    box.style.display=open?'none':'block';
+    dt.textContent=open?'查看詳細':'收起';
   };
   var pa=document.getElementById('profileAnalyze');
   if(pa) pa.onclick=function(){
@@ -1902,6 +2158,7 @@ function bindExtra(){
   bindVision();
   bindAzure();
   hideNetlifyBadge();
+  setTimeout(maybeAutoMail,5000);
   var badgeTick=0;
   var badgeTimer=setInterval(function(){ hideNetlifyBadge(); if(++badgeTick>8) clearInterval(badgeTimer); },1500);
 }
@@ -1910,8 +2167,10 @@ function bindExtra(){
 var SYNC_TABLES=[
   {key:'tasks',table:'tasks',
    to:function(r){return {id:r.id,title:r.title,prio:r.prio||'重',due_date:r.due||null,
+     steps:Array.isArray(r.steps)?r.steps:[],
      status:r.done?'done':'open',updated_at:iso(recTs(r)),deleted_at:r.deleted?iso(recTs(r)):null};},
    from:function(r){return {id:r.id,title:r.title,prio:r.prio,due:r.due_date||'',
+     steps:Array.isArray(r.steps)?r.steps:[],
      done:r.status==='done',updatedAt:Date.parse(r.updated_at)||0,deleted:!!r.deleted_at};}},
   {key:'ideas',table:'ideas',
    to:function(r){return {id:r.id,title:r.title,body:r.body||'',
@@ -2683,6 +2942,11 @@ function bindVoice(){
       if(!va.checked) stopListening();
     };
   }
+  var md=document.getElementById('mailDaily');
+  if(md){
+    md.checked=S.settings.mailDaily!==false;
+    md.onchange=function(){ S.settings.mailDaily=!!md.checked; save(); };
+  }
   var chk=document.getElementById('ttsOn');
   if(chk){
     chk.checked=!!S.settings.tts;
@@ -3249,6 +3513,78 @@ function ingestGmail(list){
   });
   return ingestEmails(mails);
 }
+function classifyEmails(mails,opts){
+  if(!hasAI() || !mails || !mails.length) return Promise.resolve([]);
+  var lines=mails.slice(0,20).map(function(m,i){
+    return (i+1)+'. '+(m.subject||'（無主題）')+' — '+String(m.body||m.snippet||'').replace(/\s+/g,' ').slice(0,120);
+  }).join('\n');
+  var messages=[
+    {role:'system',content:'你是郵件分類器。把每封郵件分成四類：\nnotice＝通知／行政／要交要做的事；\ninvite＝邀請／活動／可以選擇報名；\npromo＝宣傳／廣告／電子報；\nother＝其他。\n再判斷這封是否值得當事人花時間（worth）。用繁體中文。'},
+    {role:'user',content:'郵件：\n'+lines+'\n\n只輸出 JSON：{"items":[{"i":1,"cat":"notice","worth":true,"due":"YYYY-MM-DD 或空","title":"10 字內標題","why":"一句理由"}]}'}
+  ];
+  return callLLM(messages,opts).then(function(text){
+    var m=String(text||'').match(/\{[\s\S]*\}/);
+    if(!m) return [];
+    var j=JSON.parse(m[0]);
+    return (j.items||[]).filter(function(x){ return x && x.i; });
+  }).catch(function(){ return []; });
+}
+function applyMailPlan(items,mails){
+  var counts={notice:0,invite:0,promo:0,other:0}, proposed=0, good=[];
+  (items||[]).forEach(function(it){
+    var m=mails[(+it.i)-1];
+    if(!m) return;
+    var cat=it.cat||'other';
+    if(counts[cat]===undefined) cat='other';
+    counts[cat]++;
+    if(cat==='promo') return;
+    var worth=(it.worth!==false);
+    if(!worth) return;
+    var isInvite=(cat==='invite');
+    var title=(isInvite?'報名：':'')+String(it.title||m.subject||'郵件事項').slice(0,40);
+    var due=/^\d{4}-\d{2}-\d{2}$/.test(String(it.due||''))?it.due:'';
+    propose('add_task',{title:title,due:due,prio:isInvite?'緩':'重'},
+      (m.from?m.from+' · ':'')+(m.subject||''));
+    proposed++;
+    if(isInvite) good.push(title.replace(/^報名：/,''));
+  });
+  renderPending();
+  return {counts:counts,proposed:proposed,good:good};
+}
+function digestMail(list,plan){
+  var c=plan.counts||{};
+  var parts=['今天看了 '+list.length+' 封郵件'];
+  var bits=[];
+  if(c.notice) bits.push(c.notice+' 通知');
+  if(c.invite) bits.push(c.invite+' 邀請');
+  if(c.promo) bits.push(c.promo+' 宣傳');
+  if(bits.length) parts.push(bits.join('、'));
+  if(plan.good && plan.good.length) parts.push('值得報的：'+plan.good.slice(0,3).join('、'));
+  if(plan.proposed) parts.push(plan.proposed+' 項已放入待批准');
+  return parts.join('\n');
+}
+function readMailNow(opts){
+  opts=opts||{};
+  return syncGmail({limit:opts.limit||20}).then(function(list){
+    if(!list.length) return {list:list,plan:{counts:{},proposed:0,good:[]}};
+    return classifyEmails(list).then(function(items){
+      var plan=applyMailPlan(items,list);
+      return {list:list,plan:plan,items:items};
+    });
+  });
+}
+function maybeAutoMail(){
+  if(S.settings.mailDaily===false) return;
+  if(!S.settings.token) return;
+  var last=S.settings.lastMailSync||0;
+  if(Date.now()-last < 20*3600*1000) return;
+  S.settings.lastMailSync=Date.now();
+  save();
+  readMailNow({limit:20}).then(function(r){
+    if(!r.list.length) return;
+    addAi(digestMail(r.list,r.plan));
+  }).catch(function(){});
+}
 function bindGmail(){
   var save=document.getElementById('gmailSave');
   if(!save) return;
@@ -3265,9 +3601,11 @@ function bindGmail(){
   var sync=document.getElementById('gmailSync');
   if(sync) sync.onclick=function(){
     if(st) st.textContent='抓取中…';
-    syncGmail().then(function(list){
-      var r=ingestGmail(list);
-      if(st) st.textContent='抓到 '+list.length+' 封，新增 '+r.proposed+' 項待批准，跳過 '+r.skipped+' 項重複。';
+    readMailNow({limit:20}).then(function(r){
+      S.settings.lastMailSync=Date.now(); save();
+      var c=r.plan.counts||{};
+      if(st) st.textContent='讀了 '+r.list.length+' 封｜通知 '+(c.notice||0)+'、邀請 '+(c.invite||0)+'、宣傳 '+(c.promo||0)+'｜新增 '+r.plan.proposed+' 項待批准';
+      if(r.list.length) addAi(digestMail(r.list,r.plan));
       renderPending(); renderTasks();
     }).catch(function(e){ if(st) st.textContent=friendlyError(e); });
   };
@@ -3483,16 +3821,16 @@ function profileTraits(st){
     add('good','finisher','會收尾','有截止日的任務 '+st.withDue+' 件，完成 '+st.doneWithDue+' 件');
   }
   if(st.withDue>=5 && st.overdue/st.withDue>0.25){
-    add('bad','late','容易過期','現時有 '+st.overdue+' 件已過期（共 '+st.withDue+' 件有日期）');
+    add('bad','late','有時會壓線','現時有 '+st.overdue+' 件已過期（共 '+st.withDue+' 件有日期）');
   }
   if(st.segs>=3 && st.avgMs>=25*60000){
     add('good','deep','坐得低','平均每次計時 '+Math.round(st.avgMs/60000)+' 分鐘');
   }
   if(st.segs>=3 && st.avgMs<10*60000){
-    add('bad','short','坐不定','平均每次計時不夠 '+Math.max(1,Math.round(st.avgMs/60000))+' 分鐘');
+    add('good','short','喜歡短時段','平均每次計時 '+Math.max(1,Math.round(st.avgMs/60000))+' 分鐘，屬碎片式節奏');
   }
   if(st.medianLead!==null && st.withDue>=4 && st.medianLead<2*86400000){
-    add('bad','lastminute','多數最後兩日才開始','由建立到截止的中位數只有 '+(Math.round(st.medianLead/864000)/10)+' 日');
+    add('good','lastminute','最後階段衝刺','由建立到截止的中位數 '+(Math.round(st.medianLead/864000)/10)+' 日，短時間內完成');
   }
   return out;
 }
@@ -3529,7 +3867,10 @@ function aiAnalyzeProfile(opts){
       '① 分數必須結合對話內容與行為數據。如果兩者矛盾，以對話為準（例如講很多但完成很少，行動力就低）。'+
       '② 除了行動力、專注力、創意、學業執行、健康作息，你也可以根據對話新增維度（例如 表達、人際、自我認識、情緒管理），最多 6 個。'+
       '③ 維度名 2-5 個字。'+
-      '④ 沒有任何對話也沒有數據支持的維度，不要輸出，留空比亂給分好。'+'⑤ traits 最多 4 條，每條必須引用具體數據或對話。'}
+      '④ 沒有任何對話也沒有數據支持的維度，不要輸出，留空比亂給分好。'+'⑤ traits 最多 4 條，每條必須引用具體數據或對話。'+
+      '⑥ traits 不要用貶義詞、不要貼性格標籤（例如「懶」「廢」「三分鐘熱度」）。'+
+      '⑦ 用「行為模式 + 影響」寫，可以中性：例如「習慣留到最後一晚才動手，效率高但風險大」。'+
+      '⑧ 只是風格或偏好、沒有實際影響的，不要當成缺點。'}
   ];
   return callLLM(messages,opts).then(function(text){
     var m=String(text||'').match(/\{[\s\S]*\}/);
@@ -3561,6 +3902,16 @@ function aiAnalyzeProfile(opts){
   });
 }
 var profileBusy=false;
+function autoConsolidate(){
+  if(!hasAI()) return;
+  var cnt=aliveFacts().length;
+  if(cnt<8) return;
+  var last=S.settings.lastConsolidate||0;
+  if(Date.now()-last < 3*86400000) return;
+  S.settings.lastConsolidate=Date.now();
+  save();
+  consolidateFacts().catch(function(){});
+}
 function autoProfile(){
   if(profileBusy || !hasAI()) return;
   var age=S.profile ? (Date.now()-(S.profile.updatedAt||0)) : 1e12;
@@ -3618,15 +3969,11 @@ function renderProfile(){
       a.style.color=(t.kind==='good')?'var(--ok)':'var(--danger)';
       var wrap=document.createElement('span');
       wrap.textContent=t.evidence;
-      var del=document.createElement('span');
-      del.textContent=' ×';
-      del.style.cursor='pointer';
-      del.onclick=function(){ armDelete(del,function(){ dismissTrait(t.key); }); };
-      wrap.appendChild(del);
       row.appendChild(a); row.appendChild(wrap);
       tl.appendChild(row);
     });
   }
+  autoConsolidate();
   autoProfile();
 }
 
@@ -3957,7 +4304,10 @@ if(typeof window!=='undefined'){
     aiAnalyzeProfile:aiAnalyzeProfile, profileSnapshot:profileSnapshot,
     extractMemory:extractMemory, factExists:factExists, isSystemishFact:isSystemishFact,
     consolidateFacts:consolidateFacts, applyConsolidated:applyConsolidated, aliveFacts:aliveFacts, FACT_CAP:FACT_CAP, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
-    renderDoneTasks:renderDoneTasks,
+    renderDoneTasks:renderDoneTasks, renderDetail:renderDetail, aiSteps:aiSteps, renderNdPicker:renderNdPicker,
+    setNewTaskDate:function(d){ ndDate=String(d||''); },
+    classifyEmails:classifyEmails, applyMailPlan:applyMailPlan, digestMail:digestMail, readMailNow:readMailNow,
+    setTaskMode:function(m){ taskMode=m; },
     dismissTrait:dismissTrait, renderProfile:renderProfile,
     saveGmailToken:saveGmailToken, syncGmail:syncGmail, ingestGmail:ingestGmail,
     searchAll:searchAll, renderSearch:renderSearch, isDirty:isDirty, autoSync:autoSync,
