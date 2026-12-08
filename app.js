@@ -235,8 +235,8 @@ function bindAttach(){
   inp.onchange=function(){
     var files=inp.files?Array.prototype.slice.call(inp.files):[];
     if(!files.length) return;
-    Promise.all(files.slice(0,3).map(readImage)).then(function(imgs){
-      pendingImgs=pendingImgs.concat(imgs.filter(function(x){return x;})).slice(0,3);
+    Promise.all(files.slice(0,30).map(readImage)).then(function(imgs){
+      pendingImgs=pendingImgs.concat(imgs.filter(function(x){return x;})).slice(0,30);
       renderAttachStrip();
       inp.value='';
     });
@@ -439,6 +439,13 @@ function sysPrompt(query){
 '- 不要分析「你這個人怎樣」，要講具體發生的事。',
 '- 默认普通话（书面偏口语）。不要用粤语助词。只有使用者整句用粤语或英文时，才跟着用该语言。',
 '',
+'看截圖（重要）：',
+'- 如果圖是 WhatsApp、WeChat、IG 之類的聊天截圖：靠右、綠色（或深色）氣泡是他本人說的；靠左、白色氣泡是對方說的。',
+'- 只有綠色靠右那些，才可以用「你說過」來理解。不要把對方的話當成他講的。',
+'- 一次給很多張時，把它們當成同一段對話的連續截圖，按時間順序理解，不要重複數。',
+'- 如果截圖分了很多批送來，每批都會有「第 N 批」的標記，按批次順序連起來看，不要當成不同的對話。',
+'- 不要逐條複述截圖內容，只講你從中理解到的事。',
+'',
 '不懂就查、不懂就問：',
 '- 遇到沒聽過的詞、不熟的領域，不要裝懂，也不要亂猜。',
 '- 可以先用 [[SEARCH:關鍵詞]] 讓我幫你搜，拿到結果再答。',
@@ -610,6 +617,31 @@ function replyTo(text,hasImage,images){
       typing.remove();
       finishReply(demoReply(text));
     },500);
+    return;
+  }
+  var imgList=(images||[]).filter(Boolean);
+  if(imgList.length>6 && !S.settings.demo && S.settings.apiKey){
+    var BATCH=6, notes=[], idx=0;
+    var bubble2=document.createElement('div');
+    bubble2.className='msg ai typing';
+    bubble2.textContent='看截圖 0/'+imgList.length;
+    box.appendChild(bubble2); scrollBottom();
+    function nextBatch(){
+      if(idx>=imgList.length){
+        bubble2.remove();
+        var joined=notes.map(function(x,i){ return '（第 '+(i+1)+' 批）'+x; }).join('\n\n');
+        return callApi(text,[],{extra:'以下是逐批看這些截圖後的重點記錄：\n'+joined})
+          .then(function(reply){ finishReply(reply); })
+          .catch(function(){ finishReply('看了 '+imgList.length+' 張，但整理時斷線了'); });
+      }
+      var chunk=imgList.slice(idx,idx+BATCH);
+      idx+=chunk.length;
+      bubble2.textContent='看截圖 '+idx+'/'+imgList.length;
+      return callApi('只描述這幾張截圖的重點：誰說了什麼、發生什麼事。不要回答問題。',chunk)
+        .then(function(txt){ notes.push(String(txt||'').slice(0,600)); return nextBatch(); })
+        .catch(function(){ notes.push('（這批看不到）'); return nextBatch(); });
+    }
+    nextBatch();
     return;
   }
   callApi(text,images).then(function(reply){
@@ -1332,6 +1364,18 @@ function renderSettings(){
   renderMem();
 }
 
+var RADAR_AXES=['行動力','專注力','創意','學業執行','健康作息'];
+// 由 AI 決定有幾條軸；只保證最少 3 條（否則畫不成形狀）
+function ensureAxes(dims){
+  var out={};
+  var keys=Object.keys(dims||{});
+  keys.slice(0,8).forEach(function(k){ out[k]=dims[k]; });
+  RADAR_AXES.forEach(function(k){
+    if(Object.keys(out).length>=3) return;
+    if(!out[k]) out[k]={value:0,basis:'數據唔夠',thin:true};
+  });
+  return out;
+}
 function drawRadar(dims){
   var keys=Object.keys(dims||{});
   if(!keys.length) keys=DIMS;
@@ -3964,10 +4008,10 @@ function aiAnalyzeProfile(opts){
       '"traits":[{"kind":"good","key":"finisher","text":"四個字內","evidence":"引用上面的數據"}]}\n\n'+
       '規則：'+
       '① 分數必須結合對話內容與行為數據。如果兩者矛盾，以對話為準（例如講很多但完成很少，行動力就低）。'+
-      '② 除了行動力、專注力、創意、學業執行、健康作息，你也可以根據對話新增維度（例如 表達、人際、自我認識、情緒管理），最多 6 個。'+
+      '② 用幾條軸由你決定：3 至 6 條都可以。可以沿用行動力、專注力、創意、學業執行、健康作息，也可以換成更貼合這個人的軸（例如 表達、人際、自我認識、情緒管理）。唔夠證據的軸就唔好加。'+
       '③ 維度名 2-5 個字。'+
       '④ 沒有任何對話也沒有數據支持的維度，不要輸出，留空比亂給分好。'+'⑤ traits 最多 4 條，每條必須引用具體數據或對話。'+
-      '⑥ 每個模式都要有至少三次重複的證據，唔好靠單一事件。證據可以來自任務數據，也可以來自對話內容，兩者同等重要。'+'⑦ 要深度、要批判：唔止描述現象，要講出「呢個模式點嚟、帶嚟咩代價、代價幾大」。不要討好、不要湊數。'+'⑦b evidence 寫 40-100 字：場景 + 重複證據 + 代價或好處 + 一句可行調整。'+
+      '⑥ 唔需要等累積很多，只要現有對話或數據已經清楚顯示一個模式，就可以寫。證據可以來自任務數據，也可以來自對話內容，兩者同等重要。'+'⑥b 但一定要有具體依據：講得出是哪幾句、哪幾件事。只有一次、而且看不出重複的，不要寫。'+'⑦ 要深度、要批判：唔止描述現象，要講出「呢個模式點嚟、帶嚟咩代價、代價幾大」。不要討好、不要湊數。'+'⑦b evidence 寫 40-100 字：場景 + 重複證據 + 代價或好處 + 一句可行調整。'+
       '⑦ 用「行為模式 + 影響」寫，可以中性：例如「習慣留到最後一晚才動手，效率高但風險大」。'+
       '⑧ 只是風格或偏好、沒有實際影響的，不要當成缺點。'+'⑨ 唔好寫「有時會…」這種一次性觀察。要寫成模式。'}
   ];
@@ -3987,6 +4031,7 @@ function aiAnalyzeProfile(opts){
         basis:String(raw.basis||'').slice(0,60)
       };
     });
+    if(!Object.keys(dims).length && !(j.traits||[]).length){ S.profile={v:PROFILE_VERSION,dims:{},traits:[],updatedAt:Date.now()}; save(); return S.profile; }
     var traits=(j.traits||[]).slice(0,4).map(function(t,i){
       return {
         kind:(t.kind==='bad'?'bad':'good'),
@@ -3995,11 +4040,12 @@ function aiAnalyzeProfile(opts){
         evidence:String(t.evidence||'').slice(0,140)
       };
     }).filter(function(t){ return t.text; });
-    S.profile={dims:dims,traits:traits,updatedAt:Date.now()};
+    S.profile={v:PROFILE_VERSION,dims:dims,traits:traits,updatedAt:Date.now()};
     save();
     return S.profile;
   });
 }
+var PROFILE_VERSION=2;
 var profileBusy=false;
 function autoConsolidate(){
   if(!hasAI()) return;
@@ -4011,8 +4057,16 @@ function autoConsolidate(){
   save();
   consolidateFacts().catch(function(){});
 }
+function profileReady(){
+  var userMsgs=(S.chat||[]).filter(function(m){ return m.role==='user' && !m.deleted; }).length;
+  var tasks=alive(S.tasks).length;
+  var diary=alive(S.diary).length;
+  var segs=(S.segs||[]).filter(function(x){ return x.e!==null; }).length;
+  return (userMsgs>=3 || tasks>=1 || diary>=1 || segs>=1);
+}
 function autoProfile(){
   if(profileBusy || !hasAI()) return;
+  if(!profileReady()) return;
   var age=S.profile ? (Date.now()-(S.profile.updatedAt||0)) : 1e12;
   if(age < 12*3600*1000) return;
   profileBusy=true;
@@ -4025,10 +4079,10 @@ function autoProfile(){
 }
 function renderProfile(){
   var st=profileStats();
-  var fresh=S.profile && S.profile.dims && S.profile.traits && (Date.now()-(S.profile.updatedAt||0) < 24*3600*1000);
+  var fresh=S.profile && S.profile.v===PROFILE_VERSION && S.profile.dims && S.profile.traits && (Date.now()-(S.profile.updatedAt||0) < 24*3600*1000);
   var dims=fresh ? S.profile.dims : profileDims(st);
   var traits=fresh ? S.profile.traits : profileTraits(st);
-  drawRadar(dims);
+  drawRadar(ensureAxes(dims));
   var note=document.getElementById('radarNote');
   if(note){
     if(fresh){
@@ -4111,13 +4165,13 @@ function readImage(file){
         var img=new Image();
         img.onload=function(){
           try{
-            var max=1024, w=img.width||1, h=img.height||1;
+            var max=880, w=img.width||1, h=img.height||1;
             var scale=Math.min(1,max/Math.max(w,h));
             var c=document.createElement('canvas');
             c.width=Math.max(1,Math.round(w*scale));
             c.height=Math.max(1,Math.round(h*scale));
             c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-            resolve(c.toDataURL('image/jpeg',0.72));
+            resolve(c.toDataURL('image/jpeg',0.62));
           }catch(e){ resolve(String(fr.result||'')); }
         };
         img.onerror=function(){ resolve(''); };
@@ -4420,9 +4474,9 @@ if(typeof window!=='undefined'){
     computeNudge:computeNudge, maybeNudge:maybeNudge,
     profileStats:profileStats, profileDims:profileDims, profileTraits:profileTraits,
     aiAnalyzeProfile:aiAnalyzeProfile, profileSnapshot:profileSnapshot,
-    extractMemory:extractMemory, factExists:factExists, isSystemishFact:isSystemishFact,
+    extractMemory:extractMemory, factExists:factExists, profileReady:profileReady, PROFILE_VERSION:PROFILE_VERSION, isSystemishFact:isSystemishFact,
     consolidateFacts:consolidateFacts, applyConsolidated:applyConsolidated, aliveFacts:aliveFacts, FACT_CAP:FACT_CAP, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
-    renderDoneTasks:renderDoneTasks, renderDetail:renderDetail, aiSteps:aiSteps, renderNdPicker:renderNdPicker,
+    renderDoneTasks:renderDoneTasks, renderDetail:renderDetail, aiSteps:aiSteps, renderNdPicker:renderNdPicker, ensureAxes:ensureAxes,
     setNewTaskDate:function(d){ ndDate=String(d||''); },
     classifyEmails:classifyEmails, applyMailPlan:applyMailPlan, digestMail:digestMail, readMailNow:readMailNow,
     setTaskMode:function(m){ taskMode=m; },
