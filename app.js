@@ -655,7 +655,9 @@ function send(){
   });
 }
 function wantsLookup(text){
-  return /查一?下|查吓|查查|查下|幫我查|帮忙查|搜一下|搜尋|搜索|search|google|睇下|看一下|邊度有|哪里买|哪里買/i.test(String(text||''));
+  var t=String(text||'').trim();
+  if(/^查[吧一下啦呀]?$/.test(t)) return true;
+  return /查一?下|查吓|查查|查下|幫我查|帮忙查|搜一下|搜尋|搜索|search|google|睇下|看一下|邊度有|哪里买|哪里買/i.test(t);
 }
 function replyTo(text,hasImage,images){
   var box=document.getElementById('msgs');
