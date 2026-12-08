@@ -6,7 +6,7 @@ var VIEWS=[['chat','小嘰'],['tasks','日程'],['calendar','日曆'],['timer','
 var DIMS=['行動力','專注力','創意','情緒穩定','學業執行','健康作息'];
 
 var DEFAULTS={
-  settings:{apiKey:'',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat',proxy:'',demo:true,baseUrl:'',anonKey:'',token:'',uid:null,email:'',lastSync:0,tts:true,voiceLang:'auto',voiceAlways:true,clockOffset:0,clockSyncedAt:0,onboarded:false,nudge:true,nightMode:true,lastNudge:null,localRev:0,lastSyncRev:0,vision:true,voiceName:'',azureVoice:'',rate:1.2},
+  settings:{apiKey:'',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat',proxy:'',demo:true,baseUrl:'',anonKey:'',token:'',uid:null,email:'',lastSync:0,tts:true,voiceLang:'auto',voiceAlways:true,clockOffset:0,clockSyncedAt:0,onboarded:false,nudge:true,nightMode:true,lastNudge:null,localRev:0,lastSyncRev:0,vision:true,voiceName:'',azureVoice:'',rate:1.2,officialSearch:true,searchModel:'deepseek-flash'},
   persona:{bite:2,nag:6},
   dims:{'行動力':55,'專注力':48,'創意':70,'情緒穩定':60,'學業執行':45,'健康作息':40},
   facts:[],chat:[],tasks:[],ideas:[],saved:[],timers:[],segs:[],plog:[],conflicts:[],diary:[],
@@ -369,7 +369,9 @@ function pickRelevant(list,query,getText,limit,minScore){
 function sysPrompt(query){
   query=String(query||'').slice(0,80);
   var facts=(S.facts||[]).filter(function(f){return !f.deleted;}).map(function(f){return '- '+((typeof f==='string')?f:(f.body||''));}).join('\n') || '- （還沒有記錄）';
-  var mem=S.summaries.slice(-2).map(function(x){ return String(x.body||'').slice(0,400); }).join('\n---\n') || '（還沒有摘要）';
+  var mem=S.summaries.filter(function(x){ return x.period!=='memory'; }).slice(-2).map(function(x){ return String(x.body||'').slice(0,400); }).join('\n---\n') || '（還沒有摘要）';
+  var memories=S.summaries.filter(function(x){ return x.period==='memory'; }).slice(-3)
+    .map(function(x){ return String(x.body||'').slice(0,1600); }).join('\n---\n') || '（還沒有）';
   var diaryAll=diarySorted();
   var diaryRecent=diaryAll.slice(-3);
   var diaryOld=pickRelevant(diaryAll.slice(0,-3), query, function(e){
@@ -486,7 +488,11 @@ function sysPrompt(query){
 '- 不要逐條複述截圖內容，只講你從中理解到的事。',
 '',
 '不懂就查、不懂就問：',
-'- 遇到你不确定的名词，先查：游戏道具、角色、剧情、动漫、品牌、地名、人名、网络用语、学术术语。',
+'- 對方提到某個名詞（遊戲道具、角色、劇集、品牌），你其實知道，就直接講（「縛心紅是燕雲十六聲的紅色外觀」），不要用反問代替回答。',
+'- 只有真的不確定才問，而且問一次就夠；不要為了顯得親切而裝作不知道。',
+'- 系統可能已經幫你查過並附上「網上剛查到的資料」。先看那段，再決定怎麼答。',
+'- 如果資料裡沒有，就照實說「這個我不確定」，不要編，也不要裝懂。',
+'- 需要再查就加 [[SEARCH:關鍵詞]]；遇到你不确定的名词（游戏道具、角色、剧情、动漫、品牌、人名、网络用语），主動查。',
 '- 查法一：在回覆最後加 [[SEARCH:關鍵詞]]，我會幫你搜完再把結果交返你。',
 '- 查法二：如果使用者貼了連結，或者你要讀某一頁的詳細內容，加 [[READ:https://...]]，我會把整頁文字讀回來。',
 '- 兩種都可以連用兩次。不要同時發多個。',
@@ -520,6 +526,9 @@ facts,
 '',
 '最近摘要：',
 mem,
+'',
+'他以前講過、你要記住的事：',
+memories,
 '',
 '最近日記：',
 recentDiary,
@@ -741,7 +750,37 @@ function replyTo(text,hasImage,images){
     }
     finishReply(String(reply||'').replace(/\[\[SEARCH:[\s\S]*?\]\]/g,'').replace(/\[\[READ:[\s\S]*?\]\]/g,'').trim());
   }
-  callApi(text,images).then(function(reply){
+  var useOfficial = !!(S.settings.officialSearch && hasAI() && !(images&&images.length));
+  if(useOfficial){
+    var note2=document.createElement('div');
+    note2.className='msg ai typing';
+    note2.textContent='查一下…';
+    box.appendChild(note2); scrollBottom();
+    callOfficialSearch(text).then(function(reply){
+      try{ note2.remove(); }catch(e){}
+      typing.remove();
+      handleReply(reply,0);
+    }).catch(function(err){
+      try{ note2.remove(); }catch(e){}
+      // 失敗就退回原本的路徑
+      groundContext(text).then(function(ctx){
+        return callApi(text,images,ctx?{extra:'網上資料：\n'+ctx}:undefined);
+      }).then(function(reply){ typing.remove(); handleReply(reply,0); })
+        .catch(function(){ typing.remove(); addAi('連不上：'+(err&&err.message?err.message:'')); });
+    });
+    return;
+  }
+  groundContext(text).then(function(ctx){
+    if(ctx){
+      var note=document.createElement('div');
+      note.className='msg ai typing';
+      note.textContent='查一下…';
+      box.appendChild(note); scrollBottom();
+      setTimeout(function(){ try{ note.remove(); }catch(e){} }, 1600);
+    }
+    var opt=ctx?{extra:'我剛上網查了一下，以下是可能相關的資料（未必完全對應他的意思）。有用的話就用來理解，沒用就忽略，不要硬套、也不要講「根據搜尋結果」：\n'+ctx}:undefined;
+    return callApi(text,images,opt);
+  }).then(function(reply){
     typing.remove();
     handleReply(reply,0);
   }).catch(function(err){  }).catch(function(err){
@@ -1605,9 +1644,28 @@ function bind(){
   };
   document.getElementById('importBtn').onclick=function(){
     try{
-      var o=JSON.parse(document.getElementById('io').value);
-      if(!o||typeof o!=='object') throw new Error('bad');
-      S=o; save(); go(view);
+      var raw=JSON.parse(document.getElementById('io').value);
+      if(!raw||typeof raw!=='object') throw new Error('bad');
+      var o=(raw.app==='xiaojii'&&raw.data)?raw.data:raw;
+
+      // 完整備份（有 settings 又有 tasks）就整份換
+      if(o.settings && Array.isArray(o.tasks)){
+        S=Object.assign(JSON.parse(JSON.stringify(DEFAULTS)),o);
+        migrateIds(S); migrateTimers(S); save(); go(view);
+        toast('已還原');
+        return;
+      }
+
+      // 只匯入部分欄位（例如只有 {facts:[...]}）
+      var allow=['facts','tasks','ideas','saved','recs','diary','summaries','flows','timers','segs','chat','plog'];
+      var patched=0;
+      allow.forEach(function(k){
+        if(Array.isArray(o[k])){ S[k]=o[k]; patched++; }
+      });
+      if(!patched) throw new Error('沒有可匯入的欄位（要有 facts / tasks 之類的陣列）');
+      migrateIds(S); migrateTimers(S); save();
+      renderPending(); renderTasks(); go(view);
+      toast('已匯入 '+patched+' 組');
     }catch(e){ toast(friendlyError(e)); }
   };
   document.getElementById('resetBtn').onclick=function(){
@@ -1872,6 +1930,55 @@ function askAboutItem(kind,title){
   else if(kind==='saved') q='这条「'+t.slice(0,16)+'」你为什么要留下来？';
   else q='「'+t.slice(0,16)+'」这个想法是怎么来的？';
   addAi(q);
+}
+function chunkText(t,size){
+  var out=[], i=0, str=String(t||'');
+  while(i<str.length){
+    var end=Math.min(str.length, i+size);
+    if(end<str.length){
+      var cut=str.lastIndexOf('\n', end);
+      if(cut>i+200) end=cut;
+    }
+    out.push(str.slice(i,end));
+    i=end;
+  }
+  return out;
+}
+function traitsFromChunk(chunk,opts){
+  var messages=[
+    {role:'system',content:'你是記憶整理器。從這份對話記錄，抽出「這個人自己講過、值得你記住」的內容：他是誰、做過什麼事、遇到什麼人、在意什麼、發生了什麼。\n寫成一句一句的筆記，30 字內，最多 6 條。要具體（保留名字、項目、細節），不要抽象成性格形容詞，不要評價。用繁體中文。'},
+    {role:'user',content:'對話記錄：\n'+chunk+'\n\n只輸出 JSON：{"facts":["一句","一句"]}'}
+  ];
+  return callLLM(messages,opts).then(function(text){
+    var j=parseJsonLoose(text);
+    if(!j || !Array.isArray(j.facts)) return [];
+    return j.facts.map(function(x){ return String(x||'').trim().slice(0,40); }).filter(Boolean);
+  }).catch(function(){ return []; });
+}
+function importTranscript(text,opts,onProgress){
+  var chunks=chunkText(text,4000).slice(0,25);
+  if(!chunks.length) return Promise.resolve([]);
+  var all=[], i=0;
+  return new Promise(function(resolve){
+    function step(){
+      if(i>=chunks.length) return resolve(all);
+      if(onProgress) onProgress(i+1, chunks.length);
+      traitsFromChunk(chunks[i],opts).then(function(list){
+        all=all.concat(list);
+        i++; step();
+      }).catch(function(){ i++; step(); });
+    }
+    step();
+  }).then(function(list){
+    var uniq=[];
+    list.forEach(function(b){
+      b=String(b||'').trim();
+      if(!b) return;
+      if(uniq.some(function(x){ return x===b || x.indexOf(b)>=0 || b.indexOf(x)>=0; })) return;
+      uniq.push(b);
+    });
+    return uniq;
+  });
 }
 function addFactAuto(body,expireAt){
   var b=String(body||'').trim().slice(0,120);
@@ -2402,6 +2509,38 @@ function bindExtra(){
   if(pm) pm.onclick=function(){ detailMonth=new Date(detailMonth.getFullYear(),detailMonth.getMonth()-1,1); renderDetail(); };
   var nm=document.getElementById('dNextMonth');
   if(nm) nm.onclick=function(){ detailMonth=new Date(detailMonth.getFullYear(),detailMonth.getMonth()+1,1); renderDetail(); };
+  var itb=document.getElementById('importTalkBtn');
+  var itw=document.getElementById('importTalkWrap');
+  var its=document.getElementById('importTalkState');
+  if(itb && itw){
+    itb.onclick=function(){
+      itw.style.display = itw.style.display==='none' ? 'block' : 'none';
+      if(its) its.textContent='';
+    };
+  }
+  var itc=document.getElementById('importTalkCancel');
+  if(itc) itc.onclick=function(){ if(itw) itw.style.display='none'; if(its) its.textContent=''; };
+  var itr=document.getElementById('importTalkRun');
+  if(itr) itr.onclick=function(){
+    if(!hasAI()){ toast('先設定 DeepSeek API Key'); return; }
+    var ta=document.getElementById('importTalkText');
+    var text=ta?ta.value.trim():'';
+    if(text.length<50){ toast('太短了，貼多一點'); return; }
+    itr.textContent='讀取中…';
+    importTranscript(text,null,function(a,b){ if(its) its.textContent='讀 '+a+'/'+b+' 段'; })
+      .then(function(list){
+        if(!list.length){ itr.textContent='開始讀'; if(its) its.textContent='沒有抽到內容'; return; }
+        var body=list.map(function(x){ return '· '+x; }).join('\n');
+        saveSummary('memory','imp-'+Date.now(),body.slice(0,6000));
+        itr.textContent='開始讀';
+        if(its) its.textContent='記住了 '+list.length+' 件事';
+        renderSettings(); renderMem();
+      })
+      .catch(function(e){
+        itr.textContent='開始讀';
+        if(its) its.textContent=friendlyError(e);
+      });
+  };
   var tt2=document.getElementById('traitToggle');
   if(tt2) tt2.onclick=function(){
     var box=document.getElementById('traitDeep');
@@ -3219,6 +3358,11 @@ function bindVoice(){
       if(voice.rec) voice.rec.lang=currentVoiceLang();
     };
   }
+  var ofs=document.getElementById('offSearch');
+  if(ofs){
+    ofs.checked=S.settings.officialSearch!==false;
+    ofs.onchange=function(){ S.settings.officialSearch=!!ofs.checked; save(); };
+  }
   var va=document.getElementById('voiceAlways');
   if(va){
     va.checked=S.settings.voiceAlways!==false;
@@ -3559,6 +3703,50 @@ function fillBookmarkMeta(item,opts){
 function bindBookmarks(){}
 
 /* ---------- AI 呼叫（共用） ---------- */
+function callOfficialSearch(text,opts){
+  opts=opts||{};
+  var f=opts.fetchImpl||fetch;
+  var ep=String(S.settings.endpoint||'https://api.deepseek.com/chat/completions');
+  var base=ep.replace(/\/chat\/completions\/?$/,'').replace(/\/+$/,'');
+  var url=base+'/anthropic/v1/messages';
+  var hist=S.chat.filter(function(m){ return m.text && !m.deleted; }).slice(-12).map(function(m){
+    return {role:(m.role==='user'?'user':'assistant'), content:String(m.text)};
+  });
+  var sysText=sysPrompt(text);
+  if(opts.extra){
+    sysText += '\n\n參考資料（只供理解，不要背出來）：\n'+String(opts.extra).slice(0,1800);
+  }
+  var body={
+    model:S.settings.searchModel||'deepseek-flash',
+    max_tokens:1200,
+    thinking:{type:'disabled'},
+    system:sysText,
+    messages:hist,
+    tools:[{type:'deepseek_web_search',name:'deepseek_web_search'}]
+  };
+  return f(url,{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'x-api-key':S.settings.apiKey,
+      'anthropic-version':'2023-06-01'
+    },
+    body:JSON.stringify(body)
+  }).then(function(r){
+    return r.text().then(function(t){
+      var j=null;
+      try{ j=JSON.parse(t); }catch(e){}
+      if(!j) throw new Error('HTTP '+r.status+' '+String(t).slice(0,140));
+      if(!r.ok) throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+      var out='';
+      (j.content||[]).forEach(function(b){
+        if(b && b.type==='text' && b.text) out+=b.text;
+      });
+      if(!out.trim()) throw new Error('官方搜尋沒有回文字');
+      return out.trim();
+    });
+  });
+}
 function hasAI(){
   return !!(S.settings.proxy || S.settings.apiKey);
 }
@@ -4580,6 +4768,28 @@ function readPage(url,opts){
     .then(function(t){ return String(t||'').replace(/\n{3,}/g,'\n\n').slice(0,3000); })
     .catch(function(){ return ''; });
 }
+var groundCache={};
+function groundQuery(text){
+  var t=String(text||'').trim();
+  // 有「」或引號就優先抽裡面那段（多數是專有名詞）
+  var m=t.match(/[「『"“]([^」』"”]{2,24})[」』"”]/);
+  if(m) return m[1];
+  return t.slice(0,50);
+}
+function groundContext(text,opts){
+  var q=groundQuery(text);
+  if(!q || q.length<2) return Promise.resolve('');
+  var hit=groundCache[q];
+  if(hit && (Date.now()-hit.ts) < 10*60*1000) return Promise.resolve(hit.ctx);
+  return searchWeb(q,opts).then(function(list){
+    if(!list || !list.length){ groundCache[q]={ctx:'',ts:Date.now()}; return ''; }
+    var ctx=list.slice(0,3).map(function(r,i){
+      return (i+1)+'. '+(r.title||'')+'：'+String(r.snippet||r.description||'').replace(/\s+/g,' ').slice(0,220)+' '+(r.url||'');
+    }).join('\n');
+    groundCache[q]={ctx:ctx,ts:Date.now()};
+    return ctx;
+  }).catch(function(){ return ''; });
+}
 function searchDuck(q,opts){
   var f=(opts&&opts.fetchImpl)||fetch;
   var url='https://api.duckduckgo.com/?q='+encodeURIComponent(q)+'&format=json&no_html=1&skip_disambig=1';
@@ -4676,11 +4886,14 @@ if(typeof window!=='undefined'){
     dataUrlToBytes:dataUrlToBytes, resolveRef:resolveRef, setImg:setImg, newMsg:newMsg,
     makePortfolio:makePortfolio, renderDiary:renderDiary, searchWeb:searchWeb,
     searchDuck:searchDuck, searchWiki:searchWiki, readPage:readPage,
+    groundContext:groundContext,
+    callOfficialSearch:callOfficialSearch,
+    groundQuery:groundQuery,
     selectNode:function(id){ flowSel=id; renderFlow(); },
     computeNudge:computeNudge, maybeNudge:maybeNudge,
     profileStats:profileStats, profileDims:profileDims, profileTraits:profileTraits,
     aiAnalyzeProfile:aiAnalyzeProfile, profileSnapshot:profileSnapshot,
-    extractMemory:extractMemory, factExists:factExists, askAboutItem:askAboutItem, findSimilarFact:findSimilarFact, mergeFactPair:mergeFactPair, parseJsonLoose:parseJsonLoose, profileReady:profileReady, PROFILE_VERSION:PROFILE_VERSION, isSystemishFact:isSystemishFact,
+    extractMemory:extractMemory, factExists:factExists, importTranscript:importTranscript, traitsFromChunk:traitsFromChunk, chunkText:chunkText, askAboutItem:askAboutItem, findSimilarFact:findSimilarFact, mergeFactPair:mergeFactPair, parseJsonLoose:parseJsonLoose, profileReady:profileReady, PROFILE_VERSION:PROFILE_VERSION, isSystemishFact:isSystemishFact,
     consolidateFacts:consolidateFacts, applyConsolidated:applyConsolidated, aliveFacts:aliveFacts, FACT_CAP:FACT_CAP, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
     renderDoneTasks:renderDoneTasks, renderDetail:renderDetail, aiSteps:aiSteps, renderNdPicker:renderNdPicker, ensureAxes:ensureAxes,
     setNewTaskDate:function(d){ ndDate=String(d||''); },

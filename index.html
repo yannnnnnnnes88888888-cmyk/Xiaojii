@@ -513,6 +513,17 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
       <h3>個人特點</h3>
       <div class="hint">從你說過的話推斷出來的特質，不是逐句照抄。有時間性的安排請放日程。</div>
       <div id="factList"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn ghost small" id="importTalkBtn">貼對話記錄，讓我記住</button>
+        <span class="hint" id="importTalkState"></span>
+      </div>
+      <div id="importTalkWrap" style="display:none;margin-top:10px">
+        <textarea id="importTalkText" placeholder="把一整段對話（例如另一個 AI 的記錄）貼進來。我會逐段讀，記住你講過的事，不會當成你跟我的對話。" style="width:100%;min-height:110px;font-size:13px"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button class="btn small" id="importTalkRun">開始讀</button>
+          <button class="btn ghost small" id="importTalkCancel">取消</button>
+        </div>
+      </div>
       <div class="row" style="margin-top:10px">
         <input id="newFact" placeholder="例如：主修視覺藝術、討厭早上八點課" style="flex:1">
         <button class="btn small" id="addFact">記住</button>
@@ -578,6 +589,7 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
         <button class="btn ghost small" id="visionTest">測試看圖</button>
       </div>
       <div class="hint" id="visionState" style="margin-top:8px"></div>
+      <label class="f" style="margin-top:10px"><input type="checkbox" id="offSearch"> 官方聯網搜尋（用 DeepSeek 自己的搜尋，不需 key）</label>
       <label class="f">代理位址（可留空）</label>
       <input id="proxy" placeholder="https://xxxx.supabase.co/functions/v1/chat" style="width:100%">
       <div class="row" style="margin-top:12px">
