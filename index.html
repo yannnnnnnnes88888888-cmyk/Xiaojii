@@ -281,9 +281,20 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
   background-repeat:no-repeat;background-position:right 10px center}
 .dates{scroll-behavior:smooth}
 .datechip.on .dd{animation:pop .32s var(--spring)}
+
+#splash{position:fixed;inset:0;background:#f4f4f6;display:grid;place-items:center;z-index:9999;
+  transition:opacity .3s ease}
+#splash .k{font-size:38px;color:#111114;letter-spacing:1px;
+  animation:splashBounce .8s cubic-bezier(.34,1.56,.64,1) infinite alternate}
+@keyframes splashBounce{
+  from{transform:translateY(0) scale(1)}
+  to{transform:translateY(-8px) scale(1.08)}
+}
+#splash.gone{opacity:0;pointer-events:none}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div class="k">(・ω・)</div></div>
 
 <div class="topbar">
   <nav id="nav"></nav>
@@ -326,6 +337,10 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
         <select id="ndM" class="selbox" style="flex:1"></select>
         <select id="ndD" class="selbox" style="flex:1"></select>
       </div>
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center">
+        <span class="hint">時間（可留空）</span>
+        <input type="time" id="ndTime" style="flex:1;max-width:150px">
+      </div>
       <div class="row" style="margin-top:10px;justify-content:space-between;align-items:center">
         <span class="hint" id="ndChosen"></span>
         <button class="btn small" id="addTask">加入</button>
@@ -337,6 +352,7 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
     </div>
 
     <div id="taskListWrap">
+    <div class="card"><h3>提醒</h3><div id="remList"></div></div>
     <div class="card"><h3>待辦</h3><div id="t-all"></div></div>
     <div class="card"><h3>已完成</h3><div id="t-done"></div></div>
     </div>
@@ -512,6 +528,11 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
     <div class="card">
       <h3>個人特點</h3>
       <div class="hint">從你說過的話推斷出來的特質，不是逐句照抄。有時間性的安排請放日程。</div>
+      <div class="row" style="margin-top:12px;align-items:center">
+        <span class="hint" id="memCount"></span>
+        <button class="btn ghost small" id="memView">看內容</button>
+      </div>
+      <div id="memBody" style="margin-top:8px;font-size:12.5px;line-height:1.7;color:var(--ink2);white-space:pre-wrap;max-height:180px;overflow:auto"></div>
       <div id="factList"></div>
       <div class="row" style="margin-top:12px">
         <button class="btn ghost small" id="importTalkBtn">貼對話記錄，讓我記住</button>
@@ -670,6 +691,10 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
         <button class="btn ghost small" id="importBtn">貼上 JSON 匯入</button>
         <button class="btn ghost small" id="resetBtn">清空</button>
       </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost small" id="hardReload">更新到最新版</button>
+        <span class="hint" id="appVer"></span>
+      </div>
       <textarea id="io" placeholder="匯出的資料會出現在這裡；要匯入就把 JSON 貼進來再按匯入。" style="width:100%;margin-top:10px;min-height:80px;background:#f7f7fa;border:1px solid var(--line);border-radius:10px;color:var(--ink2);padding:10px;font:12px/1.5 monospace"></textarea>
     </div>
 
@@ -701,7 +726,7 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
       <path d="M5 12h14"></path>
     </svg>
   </button>
-  <input type="file" id="chatImg" accept="image/*" multiple style="display:none">
+  <input type="file" id="chatImg" accept="image/*,.txt,.md,.markdown,.csv,.json,.log,.srt,.vtt,.html,.htm,.xml,.ics,.docx" multiple style="display:none">
   <button class="btn ghost" id="mic" title="語音輸入" aria-label="語音輸入">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -714,11 +739,11 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
   <button class="btn" id="send" style="flex:0 0 auto">送</button>
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261209b"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function () {});
   });
 }
 </script>
