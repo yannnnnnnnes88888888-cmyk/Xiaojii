@@ -1,6 +1,6 @@
 // 小嘰 · Service Worker
 // 策略：網絡優先，離線時用快取。永遠先攞新版，避免改了東西看不到。
-const CACHE = 'xiaojii-v1';
+const CACHE = 'xiaojii-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 

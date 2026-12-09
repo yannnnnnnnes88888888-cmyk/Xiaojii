@@ -1293,7 +1293,7 @@ function aiSteps(t,opts){
     {role:'system',content:'你是協助拆解任務的助手。把任務拆成 3-6 個可執行步驟。每步 15 字內，動詞開頭，具體可做。用繁體中文。'},
     {role:'user',content:'任務：'+t.title+(t.due?('（截止 '+t.due+'）'):'')+'\n\n只輸出 JSON：{"steps":["第一步","第二步"]}'}
   ];
-  return callLLM(messages,opts).then(function(text){
+  return callLLM(messages,{json:true,fetchImpl:(opts&&opts.fetchImpl)}).then(function(text){
     var j=parseJsonLoose(text);
     if(!j) throw new Error('AI 沒有回可用格式，再試一次');
     var arr=(j.steps||[]).map(function(x){ return String(x||'').trim().slice(0,40); }).filter(Boolean).slice(0,6);
@@ -2055,7 +2055,8 @@ function renderReminders(){
   });
 }
 function parseJsonLoose(text){
-  var m=String(text||'').match(/\{[\s\S]*\}/);
+  var src=String(text||"").replace(/```json/gi,"").replace(/```/g,"");
+  var m=src.match(/\{[\s\S]*\}/);
   if(!m) return null;
   var raw=m[0];
   try{ return JSON.parse(raw); }catch(e){}
@@ -2158,7 +2159,7 @@ function consolidateFacts(opts){
       cur.map(function(t,i){ return (i+1)+'. '+t; }).join(NL) + NL + NL +
       '輸出 JSON：{"facts":["一句，20字內"]}。上限 8 條。\n把相近的合併成一句（例如「喜歡手繪」「喜歡電繪」→「喜歡畫畫，手繪為主」），寧願少也不要雜。'}
   ];
-  return callLLM(messages,opts).then(function(text){
+  return callLLM(messages,{json:true,fetchImpl:(opts&&opts.fetchImpl)}).then(function(text){
     var j=parseJsonLoose(text);
     if(!j) return false;
     var list=(j.facts||[]).filter(function(x){ return !isSystemishFact(x); });
@@ -2219,7 +2220,7 @@ function traitsFromChunk(chunk,opts){
     {role:'system',content:'你是記憶整理器。從這份對話記錄，抽出「這個人自己講過、值得你記住」的內容：他是誰、做過什麼事、遇到什麼人、在意什麼、發生了什麼。\n寫成一句一句的筆記，30 字內，最多 6 條。要具體（保留名字、項目、細節），不要抽象成性格形容詞，不要評價。用繁體中文。'},
     {role:'user',content:'對話記錄：\n'+chunk+'\n\n只輸出 JSON：{"facts":["一句","一句"]}'}
   ];
-  return callLLM(messages,opts).then(function(text){
+  return callLLM(messages,{json:true,maxTokens:500,fetchImpl:(opts&&opts.fetchImpl)}).then(function(text){
     var j=parseJsonLoose(text);
     if(!j || !Array.isArray(j.facts)) return [];
     return j.facts.map(function(x){ return String(x||'').trim().slice(0,40); }).filter(Boolean);
@@ -4057,12 +4058,16 @@ function callLLM(messages,opts){
   return f(url,{
     method:'POST',
     headers:headers,
-    body:JSON.stringify({
-      model:S.settings.model||'deepseek-chat',
-      messages:messages,
-      temperature:0.7,
-      max_tokens:opts.maxTokens||500
-    })
+    body:JSON.stringify((function(){
+      var b={
+        model:S.settings.model||'deepseek-chat',
+        messages:messages,
+        temperature:(opts.temperature!==undefined?opts.temperature:0.7),
+        max_tokens:opts.maxTokens||500
+      };
+      if(opts.json) b.response_format={type:'json_object'};
+      return b;
+    })())
   }).then(function(r){
     if(!r.ok) return r.text().then(function(t){ throw new Error('HTTP '+r.status+' '+String(t).slice(0,120)); });
     return r.json();
@@ -4127,7 +4132,7 @@ function recommendFromBookmarks(opts){
       {role:'user',content:'我收藏了這幾樣：\n'+lines+
         '\n\n對每一項，用一句話講「他可以怎麼發展／為什麼值得再深入」，並具體講一個下一步動作。\n只輸出 JSON：{"items":[{"index":1,"reason":"..."}]}'}
     ];
-    return callLLM(messages,opts).then(function(text){
+    return callLLM(messages,{json:true,fetchImpl:(opts&&opts.fetchImpl)}).then(function(text){
       return addAll(parseReasons(text),'已按收藏內容生成，等你批准');
     }).catch(function(){
       return addAll(null,'AI 連不上，改用網頁描述');
@@ -4296,7 +4301,7 @@ function classifyEmails(mails,opts){
     {role:'system',content:'你是郵件分類器。把每封郵件分成四類：\nnotice＝通知／行政／要交要做的事；\ninvite＝邀請／活動／可以選擇報名；\npromo＝宣傳／廣告／電子報；\nother＝其他。\n再判斷這封是否值得當事人花時間（worth）。用繁體中文。'},
     {role:'user',content:'郵件：\n'+lines+'\n\n只輸出 JSON：{"items":[{"i":1,"cat":"notice","worth":true,"due":"YYYY-MM-DD 或空","title":"10 字內標題","why":"一句理由"}]}'}
   ];
-  return callLLM(messages,opts).then(function(text){
+  return callLLM(messages,{json:true,fetchImpl:(opts&&opts.fetchImpl)}).then(function(text){
     var j=parseJsonLoose(text);
     if(!j) return [];
     return (j.items||[]).filter(function(x){ return x && x.i; });
@@ -4649,16 +4654,29 @@ function aiAnalyzeProfile(opts){
       '"traits":[{"kind":"good","key":"finisher","text":"四個字內","evidence":"引用上面的數據"}]}\n\n'+
       '規則：'+
       '① 分數必須結合對話內容與行為數據。如果兩者矛盾，以對話為準（例如講很多但完成很少，行動力就低）。'+
-      '② 用几条轴由你决定：3 至 6 条都可以。可以沿用行动力、专注力、创意、学业执行、健康作息，也可以换成更贴合这个人的轴（例如 表达、人际、自我认识、情绪管理）。不够证据的轴就不要加。'+
+      '①b 只輸出一個 JSON 物件，不要任何解釋文字。'+'② 用几条轴由你决定：3 至 6 条都可以。可以沿用行动力、专注力、创意、学业执行、健康作息，也可以换成更贴合这个人的轴（例如 表达、人际、自我认识、情绪管理）。不够证据的轴就不要加。'+
       '③ 維度名 2-5 個字。'+
       '④ 沒有任何對話也沒有數據支持的維度，不要輸出，留空比亂給分好。'+'⑤ traits 最多 4 條，每條必須引用具體數據或對話。'+
       '⑥ 不需要等累积很多，只要现有对话或数据已经清楚显示一个模式，就可以写。证据可以来自任务数据，也可以来自对话内容，两者同等重要。'+'⑥b 但一定要有具体依据：说得出是哪几句、哪几件事。只有一次、而且看不出重复的，不要写。'+'⑦ 要深度、要批判：唔止描述現象，要講出「呢個模式點嚟、帶嚟咩代價、代價幾大」。不要討好、不要湊數。'+'⑦b evidence 寫 40-100 字：場景 + 重複證據 + 代價或好處 + 一句可行調整。'+
       '⑦ 用「行為模式 + 影響」寫，可以中性：例如「習慣留到最後一晚才動手，效率高但風險大」。'+
       '⑧ 只是風格或偏好、沒有實際影響的，不要當成缺點。'+'⑨ 不要写「有时会…」这种一次性观察。要写成模式。'}
   ];
-  return callLLM(messages,opts).then(function(text){
-    var j=parseJsonLoose(text);
-    if(!j) throw new Error('AI 回覆格式壞了，再試一次');
+  function attempt(retry){
+    var msgs=retry ? messages.concat([
+      {role:'user',content:'上一次的回覆格式不能用。請只輸出一個 JSON 物件，不要任何解釋、不要 markdown、不要程式碼區塊。'}
+    ]) : messages;
+    return callLLM(msgs,{
+      temperature:(retry?0.2:((opts&&opts.temperature!==undefined)?opts.temperature:0.7)),
+      maxTokens:(opts&&opts.maxTokens)||600,
+      fetchImpl:(opts&&opts.fetchImpl),
+      json:true
+    }).then(function(text){
+      var j=parseJsonLoose(text);
+      if(!j){ if(!retry) return attempt(true); throw new Error('AI 回覆格式壞了，稍後再試'); }
+      return j;
+    });
+  }
+  return attempt(false).then(function(j){
     var dims={};
     var src=j.dims||{};
     Object.keys(src).slice(0,6).forEach(function(k){
