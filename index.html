@@ -282,19 +282,28 @@ a[href*="netlify.com"][target="_blank"][style*="position"]{display:none !importa
 .dates{scroll-behavior:smooth}
 .datechip.on .dd{animation:pop .32s var(--spring)}
 
-#splash{position:fixed;inset:0;background:#f4f4f6;display:grid;place-items:center;z-index:9999;
+#splash{position:fixed;inset:0;background:#111114;display:grid;place-items:center;z-index:9999;
   transition:opacity .3s ease}
-#splash .k{font-size:38px;color:#111114;letter-spacing:1px;
-  animation:splashBounce .8s cubic-bezier(.34,1.56,.64,1) infinite alternate}
-@keyframes splashBounce{
-  from{transform:translateY(0) scale(1)}
-  to{transform:translateY(-8px) scale(1.08)}
+#splash .k{font-size:44px;color:#ffffff;font-weight:800;letter-spacing:2px;display:flex;gap:1px}
+#splash .k span{display:inline-block;opacity:0;
+  animation:splashDrop .62s cubic-bezier(.22,1.4,.36,1) forwards}
+#splash .k span:nth-child(1){animation-delay:0s}
+#splash .k span:nth-child(2){animation-delay:.07s}
+#splash .k span:nth-child(3){animation-delay:.14s}
+#splash .k span:nth-child(4){animation-delay:.21s}
+#splash .k span:nth-child(5){animation-delay:.28s}
+@keyframes splashDrop{
+  0%{opacity:0;transform:translateY(-46px) scale(.9)}
+  55%{opacity:1;transform:translateY(0) scale(1.14)}
+  72%{transform:translateY(-9px) scale(.97)}
+  86%{transform:translateY(0) scale(1.05)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
 }
 #splash.gone{opacity:0;pointer-events:none}
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><div class="k">(・ω・)</div></div>
+<div id="splash" aria-hidden="true"><div class="k"><span>(</span><span>・</span><span>ω</span><span>・</span><span>)</span></div></div>
 
 <div class="topbar">
   <nav id="nav"></nav>

@@ -5153,7 +5153,7 @@ setTimeout(function(){
   if(!sp) return;
   sp.classList.add('gone');
   setTimeout(function(){ try{ sp.remove(); }catch(e){} }, 340);
-}, 420);
+}, 900);
 renderPending();
 go('chat');
 if(!S.settings.lastSyncRev){ S.settings.lastSyncRev=S.settings.localRev||0; persist(); }
