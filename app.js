@@ -6,7 +6,7 @@ var VIEWS=[['chat','小嘰'],['tasks','日程'],['calendar','日曆'],['timer','
 var DIMS=['行動力','專注力','創意','情緒穩定','學業執行','健康作息'];
 
 var DEFAULTS={
-  settings:{apiKey:'',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat',proxy:'',demo:true,baseUrl:'',anonKey:'',token:'',uid:null,email:'',lastSync:0,tts:true,voiceLang:'auto',voiceAlways:true,clockOffset:0,clockSyncedAt:0,onboarded:false,nudge:true,nightMode:true,lastNudge:null,localRev:0,lastSyncRev:0,vision:true,voiceName:'',azureVoice:'',rate:1.2,officialSearch:true,searchModel:'deepseek-flash',alarmSound:true},
+  settings:{apiKey:'',endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-chat',proxy:'',demo:true,baseUrl:'',anonKey:'',token:'',uid:null,email:'',lastSync:0,tts:true,voiceLang:'auto',voiceAlways:true,clockOffset:0,clockSyncedAt:0,onboarded:false,nudge:true,nightMode:true,lastNudge:null,localRev:0,lastSyncRev:0,vision:true,voiceName:'',azureVoice:'',rate:1.2,officialSearch:true,searchModel:'deepseek-flash',alarmSound:true,deepTalk:true},
   persona:{bite:2,nag:6},
   dims:{'行動力':55,'專注力':48,'創意':70,'情緒穩定':60,'學業執行':45,'健康作息':40},
   facts:[],chat:[],tasks:[],ideas:[],saved:[],timers:[],segs:[],plog:[],conflicts:[],diary:[],
@@ -580,6 +580,12 @@ function sysPrompt(query){
 '- 如果截圖分了很多批送來，每批都會有「第 N 批」的標記，按批次順序連起來看，不要當成不同的對話。',
 '- 不要逐條複述截圖內容，只講你從中理解到的事。',
 '',
+'時間與進度（重要）：',
+'- 你有他的日程和截止日。要判斷「這件事做完沒有」，先看資料，不要直接問他。',
+'- 他講過「做完了／交了」就是完成了，之後不要再問同一件事，也不要再提醒。',
+'- 提過的圖片裡如果有日期或活動：先用今天日期換算。已經過去的，不要主動再提；只有他自己講起才講。',
+'- 深聊模式下：不要主動提他的狀態、進度、日程。除非他問，或者明顯會撞期，否則當作閒聊就好。',
+'',
 '不懂就查、不懂就問：',
 '- 對方叫你「查一下」「查查」「搜一下」，是要你上網查，不是要把它加入日程。不要發 ADD_TASK。',
 '- 對方叫你「提醒我」「定個鬧鐘」「X 點叫我」，就直接設提醒，不要問批准：',
@@ -753,10 +759,26 @@ function looksLikeTranscript(t){
   if(str.length<1200) return false;
   return (str.match(/\n/g)||[]).length >= 12;
 }
+function autoCompleteFromText(text){
+  var t=String(text||'');
+  if(!/做完|完成|交了|交咗|搞掂|搞定|寫完|考完|done|finished/i.test(t)) return 0;
+  var open=alive(S.tasks).filter(function(x){ return !x.done; });
+  var hit=0;
+  open.forEach(function(task){
+    var title=String(task.title||'');
+    if(title.length<3) return;
+    if(t.indexOf(title)>=0){
+      task.done=true; task.doneAt=Date.now(); task.updatedAt=Date.now(); hit++;
+    }
+  });
+  if(hit){ save(); renderTasks(); renderCal(); toast('已標記完成：'+hit+' 項'); }
+  return hit;
+}
 function send(){
   var el=document.getElementById('input');
   var text=el.value.trim();
   var imgs=pendingImgs.slice();
+  if(text) autoCompleteFromText(text);
   if(!text && !imgs.length) return;
 
   // 貼了一大段對話記錄：當成「記住」處理，不當成聊天訊息
@@ -3686,6 +3708,11 @@ function bindVoice(){
     ofs.checked=S.settings.officialSearch!==false;
     ofs.onchange=function(){ S.settings.officialSearch=!!ofs.checked; save(); };
   }
+  var dk=document.getElementById('deepTalk');
+  if(dk){
+    dk.checked=S.settings.deepTalk!==false;
+    dk.onchange=function(){ S.settings.deepTalk=!!dk.checked; save(); };
+  }
   var va=document.getElementById('voiceAlways');
   if(va){
     va.checked=S.settings.voiceAlways!==false;
@@ -4249,6 +4276,7 @@ function nudgeCandidates(now){
 }
 function computeNudge(now){
   now=now||nowMs();
+  if(S.settings.deepTalk!==false) return null;
   if(openSeg()) return null;
   if(S.settings.nudge===false) return null;
   if(S.settings.nightMode!==false){
@@ -5246,6 +5274,7 @@ if(typeof window!=='undefined'){
     consolidateFacts:consolidateFacts, applyConsolidated:applyConsolidated, aliveFacts:aliveFacts, FACT_CAP:FACT_CAP, purgeExpiredFacts:purgeExpiredFacts, armDelete:armDelete,
     renderDoneTasks:renderDoneTasks, renderDetail:renderDetail, aiSteps:aiSteps, renderNdPicker:renderNdPicker, ensureAxes:ensureAxes,
     readDocFile:readDocFile,
+    autoCompleteFromText:autoCompleteFromText,
     icsForReminder:icsForReminder, exportReminderICS:exportReminderICS, docxToText:docxToText, addReminder:addReminder, tickReminders:tickReminders, renderReminders:renderReminders,
     setNewTaskDate:function(d){ ndDate=String(d||''); },
     classifyEmails:classifyEmails, applyMailPlan:applyMailPlan, digestMail:digestMail, readMailNow:readMailNow,
