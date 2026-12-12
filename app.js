@@ -457,8 +457,10 @@ function sysPrompt(query){
   query=String(query||'').slice(0,80);
   var facts=(S.facts||[]).filter(function(f){return !f.deleted;}).map(function(f){return '- '+((typeof f==='string')?f:(f.body||''));}).join('\n') || '- （還沒有記錄）';
   var mem=S.summaries.filter(function(x){ return x.period!=='memory'; }).slice(-2).map(function(x){ return String(x.body||'').slice(0,400); }).join('\n---\n') || '（還沒有摘要）';
-  var memories=S.summaries.filter(function(x){ return x.period==='memory'; }).slice(-3)
-    .map(function(x){ return String(x.body||'').slice(0,1600); }).join('\n---\n') || '（還沒有）';
+  var memories=S.summaries.filter(function(x){ return x.period==='memory'; }).slice(-4)
+    .map(function(x){ return String(x.body||'').slice(0,2400); }).join('\n---\n') || '（還沒有）';
+  var dailies=S.summaries.filter(function(x){ return x.period==='day'; }).slice(-2)
+    .map(function(x){ return String(x.body||'').slice(0,600); }).join('\n---\n') || '（沒有）';
   var diaryAll=diarySorted();
   var diaryRecent=diaryAll.slice(-3);
   var diaryOld=pickRelevant(diaryAll.slice(0,-3), query, function(e){
@@ -517,7 +519,11 @@ function sysPrompt(query){
       var t=String(x.note||'').replace(/\s+/g,' ').slice(0,80);
       return '- '+(x.title||x.url||'')+(t?('｜'+t):'');
     }).join('\n') || '（無）';
-  var recs=alive(S.recs).filter(function(x){return !x.done;}).slice(0,5).map(function(x){ return '- '+(x.title||x.url||''); }).join('\n') || '（無）';
+  var recsOpen=alive(S.recs).filter(function(x){return !x.done;}).slice(0,8)
+    .map(function(x){ return '- '+(x.title||x.url||'')+(x.reason?('（'+String(x.reason).slice(0,30)+'）'):''); }).join('\n') || '（無）';
+  var recsDone=alive(S.recs).filter(function(x){return x.done;}).slice(-12)
+    .map(function(x){ return '- '+(x.title||x.url||''); }).join('\n') || '（無）';
+  var recs=recsOpen;
 
   var olderMsgs=(S.chat||[]).filter(function(m){ return !m.deleted && m.role==='user'; }).slice(0,-12);
   var oldChat=pickRelevant(olderMsgs, query, function(m){ return m.text||''; }, 3, 3)
@@ -613,6 +619,8 @@ function sysPrompt(query){
 '- 新增想法（要批准）：[[ADD_IDEA:{"title":"...","body":"..."}]]',
 '- 記住關於「他這個人」的事（直接寫入，不需要問）：[[ADD_FACT:{"body":"..."}]]',
 '- 推薦（直接寫入，但一定要有真實網址）：[[ADD_REC:{"title":"...","url":"https://...","reason":"..."}]]',
+'- 上面「他看過的書」已經有的，不要再推薦同一本。',
+'- 如果他講到想看某類東西、或者最近在煩某件事，就主動推薦一本／一部對得上的，不要等他問。',
 '記憶只放性格、興趣、喜好、習慣、身份這一類（例如「主修視覺藝術」「怕早上八點課」「喜歡手繪多過電繪」）。'+'不要記有時限的安排（改用 [[ADD_TASK]]），也不要記你自己做過的事（已加入、已推薦、已批准）。',
 '',
 '你記得關於他的事：',
@@ -623,6 +631,9 @@ mem,
 '',
 '他以前講過、你要記住的事（他問你記不記得、或者講到相關的事，就直接引用這裡的內容，不要說你不知道）：',
 memories,
+'',
+'最近幾天的摘要：',
+dailies,
 '',
 '最近日記：',
 recentDiary,
@@ -642,7 +653,10 @@ ideas,
 '他收藏了：',
 saved,
 '',
-'推薦清單（未看）：',
+'他看過的書／看過的東西（推薦清單裡打了勾的）：',
+recsDone,
+'',
+'推薦清單（未看，可以問他看了沒）：',
 recs,
 '',
 '（以下是同今次話題相關的較早對話，可能有用）',
@@ -779,7 +793,9 @@ function send(){
 function wantsLookup(text){
   var t=String(text||'').trim();
   if(/^查[吧一下啦呀]?$/.test(t)) return true;
-  return /查一?下|查吓|查查|查下|查這|查那|查過|查清楚|幫我查|帮忙查|幫我睇|搜一下|搜尋|搜索|search|google|睇下|看一下|搵下|邊度有|哪里买|哪里買/i.test(t);
+  if(/^(搜|搵|找)[吧一下啦呀]?$/.test(t)) return true;
+  if(/[?？]$/.test(t) && /(係咩|是什么|什麼|邊度|哪里|幾時|怎麼|如何|點樣|why|what|how)/i.test(t)) return true;
+  return /查一?下|查吓|查查|查下|查這|查那|查過|查清楚|幫我查|帮忙查|幫我睇|幫我搵|幫我找|搜一下|搜尋|搜索|search|google|睇下|看一下|搵下|搵下資料|邊度有|哪里买|哪里買|係咩|是什么|什麼來的/i.test(t);
 }
 function replyTo(text,hasImage,images){
   var box=document.getElementById('msgs');
@@ -944,12 +960,20 @@ function callApi(text,images,opts){
   opts=opts||{};
   var url=S.settings.proxy || S.settings.endpoint;
   var f=opts.fetchImpl||fetch;
-  var list=(images||[]).slice(0,3);
+  var list=(images||[]).slice(0,9);
+  if(!list.length){
+    var recentImg=[];
+    (S.chat||[]).filter(function(m){ return !m.deleted && m.role==='user' && m.images && m.images.length; }).slice(-2)
+      .forEach(function(m){ recentImg=recentImg.concat(m.images.slice(0,1)); });
+    list=recentImg.slice(-2);
+  }
   return Promise.all(list.map(function(r){ return resolveRef(r); })).then(function(urls){
     var useImgs=urls.filter(function(u){ return !!u; });
     if(S.settings.vision===false) useImgs=[];
-    var history=S.chat.slice(-12).map(function(m){
-      return {role:(m.role==='user'?'user':'assistant'), content:String(m.text||'')};
+    var history=S.chat.filter(function(m){ return !m.deleted; }).slice(-24).map(function(m){
+      var txt=String(m.text||'');
+      if(m.images && m.images.length) txt = txt + '\n[他附了 '+m.images.length+' 張圖]';
+      return {role:(m.role==='user'?'user':'assistant'), content:txt};
     });
     if(useImgs.length){
       var parts=[];
