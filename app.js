@@ -36,7 +36,53 @@ function load(){
     return out;
   }catch(e){ return JSON.parse(JSON.stringify(DEFAULTS)); }
 }
-function persist(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
+var quotaWarned=false;
+function pruneImages(keepFrom){
+  var withImg=(S.chat||[]).filter(function(m){ return m.images && m.images.length; });
+  withImg.slice(0, Math.max(0, withImg.length-keepFrom)).forEach(function(m){
+    m.images=['[圖已省略]'];
+  });
+  (S.recs||[]).forEach(function(r){ if(r.thumb) r.thumb=''; });
+}
+function persist(){
+  var text=null;
+  try{ text=JSON.stringify(S); }catch(e){ return false; }
+  try{ localStorage.setItem(KEY,text); return true; }catch(e){}
+  // 存不下：先削舊圖，再試
+  for(var k=6;k>=0;k-=3){
+    try{
+      pruneImages(k);
+      localStorage.setItem(KEY,JSON.stringify(S));
+      if(!quotaWarned){ quotaWarned=true; try{ toast('空間不足，已省略部分舊圖'); }catch(e2){} }
+      return true;
+    }catch(e){}
+  }
+  try{
+    (S.chat||[]).forEach(function(m){ if(m.images && m.images.length) m.images=['[圖已省略]']; });
+    localStorage.setItem(KEY,JSON.stringify(S));
+    if(!quotaWarned){ quotaWarned=true; try{ toast('空間不足，圖片已省略（文字仍在）'); }catch(e2){} }
+    return true;
+  }catch(e){
+    if(!quotaWarned){ quotaWarned=true; try{ toast('本機空間已滿，新內容可能存不下來'); }catch(e2){} }
+    return false;
+  }
+}
+var IMG_TTL_DAYS=7;
+function pruneOldImages(){
+  var ttl=(S.settings.imgTTLdays||IMG_TTL_DAYS)*86400000;
+  var now=Date.now(), changed=0;
+  (S.chat||[]).forEach(function(m){
+    if(!m.images || !m.images.length) return;
+    if(m.images[0] && String(m.images[0]).charAt(0)==='[') return;
+    var ts=m.ts||0;
+    if(now-ts > ttl){
+      m.images=['[圖已過期，但當時的描述還在對話裡]'];
+      changed++;
+    }
+  });
+  if(changed) save();
+  return changed;
+}
 var BAK_KEY='xiaojii.bak.v1';
 function writeBak(){
   try{
@@ -449,6 +495,14 @@ function bubble(m){
     row.className='row';
     row.style.marginTop='6px';
     m.images.forEach(function(ref){
+      if(typeof ref==='string' && ref.charAt(0)==='['){
+        var ph=document.createElement('div');
+        ph.className='hint';
+        ph.style.fontSize='12px';
+        ph.textContent=ref;
+        row.appendChild(ph);
+        return;
+      }
       var im=document.createElement('img');
       im.style.width='128px';
       im.style.borderRadius='8px';
@@ -1929,7 +1983,7 @@ function bind(){
     }).then(done).catch(done);
   };
   var av=document.getElementById('appVer');
-  if(av) av.textContent='版本 2026-12-09b';
+  if(av) av.textContent='版本 2026-12-14a';
 
   document.getElementById('resetBtn').onclick=function(){
     if(confirm('清空所有本地資料？')){
@@ -4952,13 +5006,13 @@ function readImage(file){
         var img=new Image();
         img.onload=function(){
           try{
-            var max=880, w=img.width||1, h=img.height||1;
+            var max=760, w=img.width||1, h=img.height||1;
             var scale=Math.min(1,max/Math.max(w,h));
             var c=document.createElement('canvas');
             c.width=Math.max(1,Math.round(w*scale));
             c.height=Math.max(1,Math.round(h*scale));
             c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-            resolve(c.toDataURL('image/jpeg',0.62));
+            resolve(c.toDataURL('image/jpeg',0.55));
           }catch(e){ resolve(String(fr.result||'')); }
         };
         img.onerror=function(){ resolve(''); };
@@ -5306,6 +5360,7 @@ function bootRestore(){
 }
 /* ---------- boot ---------- */
 if(bootRestore()) { try{ toast('已從本機備份還原對話'); }catch(e){} }
+try{ pruneOldImages(); }catch(e){}
 buildNav();
 bind();
 setTimeout(function(){
@@ -5391,7 +5446,8 @@ if(typeof window!=='undefined'){
     readDocFile:readDocFile,
     autoCompleteFromText:autoCompleteFromText,
     icsForReminder:icsForReminder, exportReminderICS:exportReminderICS,
-    ensureSession:ensureSession, jwtExp:jwtExp, docxToText:docxToText, addReminder:addReminder, tickReminders:tickReminders, renderReminders:renderReminders,
+    ensureSession:ensureSession, jwtExp:jwtExp,
+    persist:persist, pruneOldImages:pruneOldImages, docxToText:docxToText, addReminder:addReminder, tickReminders:tickReminders, renderReminders:renderReminders,
     setNewTaskDate:function(d){ ndDate=String(d||''); },
     classifyEmails:classifyEmails, applyMailPlan:applyMailPlan, digestMail:digestMail, readMailNow:readMailNow,
     setTaskMode:function(m){ taskMode=m; },
