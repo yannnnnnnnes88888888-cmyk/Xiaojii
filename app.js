@@ -37,12 +37,45 @@ function load(){
   }catch(e){ return JSON.parse(JSON.stringify(DEFAULTS)); }
 }
 function persist(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
+var BAK_KEY='xiaojii.bak.v1';
+function writeBak(){
+  try{
+    var copy=JSON.parse(JSON.stringify(S));
+    copy.chat=(copy.chat||[]).slice(-60).map(function(m){
+      var c=Object.assign({},m);
+      if(c.images && c.images.length) c.images=['[圖略]'];
+      return c;
+    });
+    copy.settings=Object.assign({},copy.settings,{apiKey:'',anonKey:'',token:'',password:''});
+    localStorage.setItem(BAK_KEY, JSON.stringify({at:Date.now(), data:copy}));
+  }catch(e){}
+}
+function readBak(){
+  try{
+    var raw=localStorage.getItem(BAK_KEY);
+    if(!raw) return null;
+    var o=JSON.parse(raw);
+    return (o && o.data) ? o : null;
+  }catch(e){ return null; }
+}
+function isEmptyState(st){
+  if(!st) return true;
+  var n=(st.chat||[]).filter(function(m){ return !m.deleted; }).length;
+  return n===0 && !(st.tasks||[]).filter(function(t){ return !t.deleted; }).length;
+}
 function save(){
   try{
     if(S.plog&&S.plog.length>60) S.plog=S.plog.slice(-60);
     S.settings.localRev=(S.settings.localRev||0)+1;
     persist();
     updateSyncBadge();
+    try{
+      var lastBak=Number(localStorage.getItem('xiaojii.bak.at')||0);
+      if(Date.now()-lastBak > 6*3600*1000){
+        writeBak();
+        localStorage.setItem('xiaojii.bak.at', String(Date.now()));
+      }
+    }catch(e2){}
   }catch(e){}
 }
 function uid(){
@@ -3054,6 +3087,7 @@ function sbLogin(email,password,fetchImpl){
     });
   }).then(function(j){
     S.settings.token=j.access_token;
+    S.settings.refreshToken=j.refresh_token||'';
     S.settings.uid=(j.user&&j.user.id)||null;
     S.settings.email=email;
     save();
@@ -3061,6 +3095,34 @@ function sbLogin(email,password,fetchImpl){
   });
 }
 
+function jwtExp(token){
+  try{
+    var part=String(token||'').split('.')[1];
+    if(!part) return 0;
+    var b64=part.replace(/-/g,'+').replace(/_/g,'/');
+    var pad=b64+'='.repeat((4-(b64.length%4))%4);
+    var obj=JSON.parse(atob(pad));
+    return (obj.exp||0)*1000;
+  }catch(e){ return 0; }
+}
+function ensureSession(f,cfg){
+  f=f||fetch; cfg=cfg||cloudCfg();
+  var exp=jwtExp(S.settings.token);
+  var now=Date.now();
+  if(S.settings.token && exp && exp-now > 60*1000) return Promise.resolve(true);
+  if(!S.settings.refreshToken) return Promise.resolve(false);
+  return f(cfg.base+'/auth/v1/token?grant_type=refresh_token',{
+    method:'POST',
+    headers:{apikey:cfg.key,'Content-Type':'application/json'},
+    body:JSON.stringify({refresh_token:S.settings.refreshToken})
+  }).then(function(r){ return r.json(); }).then(function(j){
+    if(!j || !j.access_token) return false;
+    S.settings.token=j.access_token;
+    if(j.refresh_token) S.settings.refreshToken=j.refresh_token;
+    save();
+    return true;
+  }).catch(function(){ return false; });
+}
 function pullAll(f,cfg){
   var out={};
   var chain=Promise.resolve();
@@ -3120,7 +3182,10 @@ function syncNow(opts){
   var f=(opts&&opts.fetchImpl)||fetch;
   var cfg=cloudCfg();
   if(!cfg.base||!cfg.key) return Promise.reject(new Error('未設定 Supabase'));
-  if(!cfg.token) return Promise.reject(new Error('未登入'));
+  if(!cfg.token && !S.settings.refreshToken) return Promise.reject(new Error('未登入'));
+  return runSync(f,cfg,opts);
+}
+function runSync(f,cfg,opts){
   setSyncState('同步中…');
   return pullAll(f,cfg).then(function(remote){
     var changed=mergeRemote(remote);
@@ -5227,7 +5292,20 @@ function searchWeb(query,opts){
   });
 }
 
+function bootRestore(){
+  try{
+    if(!isEmptyState(S)) return false;
+    var bak=readBak();
+    if(!bak || !bak.data) return false;
+    if(isEmptyState(bak.data)) return false;
+    if(!(bak.data.chat && bak.data.chat.length)) return false;
+    S=bak.data;
+    S.settings=S.settings||{};
+    return true;
+  }catch(e){ return false; }
+}
 /* ---------- boot ---------- */
+if(bootRestore()) { try{ toast('已從本機備份還原對話'); }catch(e){} }
 buildNav();
 bind();
 setTimeout(function(){
@@ -5238,8 +5316,33 @@ setTimeout(function(){
 }, 900);
 renderPending();
 go('chat');
+try{
+  if(isEmptyState(S)){
+    setTimeout(function(){
+      if(!S.settings.token){
+        addAi('我這邊是空的。如果之前用過，去設定填 Supabase 四格並登入，雲端有就會拉回來。');
+      }
+    }, 2200);
+  }
+}catch(e){}
 if(!S.settings.lastSyncRev){ S.settings.lastSyncRev=S.settings.localRev||0; persist(); }
 updateSyncBadge();
+setTimeout(function(){
+  try{
+    ensureSession().then(function(ok){
+      if(ok && isEmptyState(S)) return syncNow().catch(function(){});
+      if(ok) return autoSync();
+    }).catch(function(){});
+  }catch(e){}
+}, 900);
+setTimeout(function(){
+  try{
+    if(S.settings.token && isEmptyState(S)){
+      setSyncState('本機是空的，正在從雲端拉回…');
+      syncNow().catch(function(){});
+    }
+  }catch(e){}
+}, 800);
 setTimeout(function(){ maybeNudge(); }, 1200);
 setInterval(function(){ autoSync(); }, 10*60*1000);
 timerTick=setInterval(tick,1000);
@@ -5287,7 +5390,8 @@ if(typeof window!=='undefined'){
     renderDoneTasks:renderDoneTasks, renderDetail:renderDetail, aiSteps:aiSteps, renderNdPicker:renderNdPicker, ensureAxes:ensureAxes,
     readDocFile:readDocFile,
     autoCompleteFromText:autoCompleteFromText,
-    icsForReminder:icsForReminder, exportReminderICS:exportReminderICS, docxToText:docxToText, addReminder:addReminder, tickReminders:tickReminders, renderReminders:renderReminders,
+    icsForReminder:icsForReminder, exportReminderICS:exportReminderICS,
+    ensureSession:ensureSession, jwtExp:jwtExp, docxToText:docxToText, addReminder:addReminder, tickReminders:tickReminders, renderReminders:renderReminders,
     setNewTaskDate:function(d){ ndDate=String(d||''); },
     classifyEmails:classifyEmails, applyMailPlan:applyMailPlan, digestMail:digestMail, readMailNow:readMailNow,
     setTaskMode:function(m){ taskMode=m; },
