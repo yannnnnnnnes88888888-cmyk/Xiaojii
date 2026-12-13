@@ -315,8 +315,13 @@ function bindAttach(){
   inp.onchange=function(){
     var files=inp.files?Array.prototype.slice.call(inp.files):[];
     if(!files.length) return;
-    var imgs=files.filter(function(f){ return f.type && f.type.indexOf('image/')===0; });
-    var docs=files.filter(function(f){ return !(f.type && f.type.indexOf('image/')===0); });
+    var IMG_EXT=/\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i;
+    var isImg=function(f){
+      if(f.type && f.type.indexOf('image/')===0) return true;
+      return IMG_EXT.test(f.name||'');
+    };
+    var imgs=files.filter(isImg);
+    var docs=files.filter(function(f){ return !isImg(f); });
     var jobs1=imgs.length?Promise.all(imgs.slice(0,30).map(readImage)):Promise.resolve([]);
     var jobs2=docs.length?Promise.all(docs.slice(0,10).map(readDocFile)):Promise.resolve([]);
     Promise.all([jobs1,jobs2]).then(function(res){
@@ -813,9 +818,11 @@ function send(){
   }
   if(!imgs.length){ pushUserMessage(text,[]); return; }
   var entryId=uid();
-  Promise.all(imgs.map(function(d,i){ return uploadMedia(d,'chat',entryId,i); })).then(function(refs){
+  Promise.all(imgs.map(function(d,i){
+    return Promise.resolve(uploadMedia(d,'chat',entryId,i)).catch(function(){ return d; });
+  })).then(function(refs){
     pushUserMessage(text,refs);
-  });
+  }).catch(function(){ pushUserMessage(text,imgs); });
 }
 function wantsLookup(text){
   var t=String(text||'').trim();
