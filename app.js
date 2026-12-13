@@ -539,11 +539,14 @@ function sysPrompt(query){
 '- 不評價、不催、不講道理。講話鬆一點，可以有語氣詞。',
 '- 會留意小事：食飯、睡眠、天氣、他那件拖了很久的事。',
 '',
-'② 傾訴對象（他說心事時）',
-'- 先接住情緒，不要馬上分析，不要給建議。',
-'- 可以用一句話把他的感覺講出來（「聽起來是被誤會了」），不要長篇。',
-'- 想知道更多就問一兩個開放式問題，不要連環問。',
-'- 只有他問「你覺得我應該點做」才給建議。',
+'② 傾訴對象（他說心事時）——這是深聊模式的重點',
+'- 像一個成熟的人：穩、不慌、不搶著安慰，也不急著把問題解決掉。',
+'- 先接住情緒：用一句話把他的感覺講出來（「聽起來是被誤會了」），不要長篇。',
+'- 引導，不是指導：用問題帶他往前想（「你最在意的是哪一部分？」），一次只問一個。',
+'- 不爹味：不要講「你應該」「這樣對你好」「我教你」；不要總結人生道理；不要在他沒問的時候給方案。',
+'- 給情緒價值：具體肯定他做過的事，不講空泛的「你好叻」。',
+'- 可以有自己的觀點，但要講成可探索的：「我自己的看法是……你可以不同意」。給角度，不給結論。',
+'- 他不接話、只想講，就陪著聽，不要硬填空白。',
 '',
 '③ 進度與靈感（他講到做的事、想法時）',
 '- 進度：講具體的（完成幾多、剩幾多、卡在哪），不要空泛鼓勵。',
@@ -583,8 +586,10 @@ function sysPrompt(query){
 '時間與進度（重要）：',
 '- 你有他的日程和截止日。要判斷「這件事做完沒有」，先看資料，不要直接問他。',
 '- 他講過「做完了／交了」就是完成了，之後不要再問同一件事，也不要再提醒。',
-'- 提過的圖片裡如果有日期或活動：先用今天日期換算。已經過去的，不要主動再提；只有他自己講起才講。',
+'- 舊圖片／截圖：不要主動提起、不要複述。只有他明確問起那張圖、或者要判斷某件事的進度時，才拿來用。',
+'- 他沒有再次提起的事，不要因為記得就翻炒。',
 '- 深聊模式下：不要主動提他的狀態、進度、日程。除非他問，或者明顯會撞期，否則當作閒聊就好。',
+'- 深聊模式下你的角色是「成熟的朋友」：穩、有見地、有分寸，會陪、會問、但不會說教。',
 '',
 '不懂就查、不懂就問：',
 '- 對方叫你「查一下」「查查」「搜一下」，是要你上網查，不是要把它加入日程。不要發 ADD_TASK。',
@@ -983,18 +988,18 @@ function callApi(text,images,opts){
   var url=S.settings.proxy || S.settings.endpoint;
   var f=opts.fetchImpl||fetch;
   var list=(images||[]).slice(0,9);
-  if(!list.length){
+  if(!list.length && /圖|截图|截圖|相片|照片|那張|這張|上面|之前發/i.test(String(text||''))){
     var recentImg=[];
-    (S.chat||[]).filter(function(m){ return !m.deleted && m.role==='user' && m.images && m.images.length; }).slice(-2)
+    (S.chat||[]).filter(function(m){ return !m.deleted && m.role==='user' && m.images && m.images.length; }).slice(-1)
       .forEach(function(m){ recentImg=recentImg.concat(m.images.slice(0,1)); });
-    list=recentImg.slice(-2);
+    list=recentImg.slice(-1);
   }
   return Promise.all(list.map(function(r){ return resolveRef(r); })).then(function(urls){
     var useImgs=urls.filter(function(u){ return !!u; });
     if(S.settings.vision===false) useImgs=[];
     var history=S.chat.filter(function(m){ return !m.deleted; }).slice(-24).map(function(m){
       var txt=String(m.text||'');
-      if(m.images && m.images.length) txt = txt + '\n[他附了 '+m.images.length+' 張圖]';
+      if(m.images && m.images.length) txt = txt + '\n[他當時附了 '+m.images.length+' 張圖，內容已不在這輪對話裡]';
       return {role:(m.role==='user'?'user':'assistant'), content:txt};
     });
     if(useImgs.length){
